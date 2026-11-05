@@ -35,9 +35,14 @@ def save_market_snapshot(
     if timestamp.tzinfo is None:
         timestamp = timestamp.tz_localize("UTC")
     timestamp = timestamp.tz_convert("UTC")
+    if timestamp > pd.Timestamp.now(tz="UTC") + pd.Timedelta(minutes=5):
+        raise ValueError("captured_at cannot be more than five minutes in the future")
     snapshot_id = f"{timestamp.strftime('%Y%m%dT%H%M%S%fZ')}-{uuid4().hex[:8]}"
     normalized["captured_at"] = timestamp
     normalized["snapshot_id"] = snapshot_id
+    normalized = normalized.loc[normalized["sku"].astype(str).str.strip().ne("")].copy()
+    if normalized.empty:
+        raise ValueError("Snapshot has no products with a stable SKU, product URL or title")
     normalized = normalized.drop_duplicates(["source", "sku"], keep="last")
 
     partition = output_dir / f"market_snapshot_{snapshot_id}.csv"

@@ -24,20 +24,52 @@ Olist raw CSV
   -> Dashboard datasets and charts
 ```
 
-### Pipeline độc lập: Vietnam Market Forecasting
+### Pipeline độc lập: Vietnam Market Intelligence
 
 ```text
-Public website crawl
-  -> Normalize and deduplicate
-  -> Immutable timestamped snapshots + market-only ledger
-  -> Snapshot-local feature engineering
-  -> 7 / 30 / 90 day demand-proxy forecasts and confidence bands
-  -> Walk-forward evaluation as captures accumulate
-  -> Market portfolio ranking
+Public website crawler -> validation -> timestamped raw snapshots
+  -> market-only ledger / product identity / historical observations
+  -> velocity, price movement, relative index, lifecycle features
+  -> baseline and intermittent-demand forecast candidates
+  -> rolling-origin evaluation and probabilistic forecast intervals
+  -> demand ranking / profitability analysis / budget allocation
   -> Market Case dashboard
 ```
 
 This runs in `src/ecom_forecasting/market_forecasting/` and does not write to Olist training, backtest, or forecast artifacts. Olist remains the transaction-history model validation core.
+
+#### Vietnam Market Intelligence: six logical layers
+
+```mermaid
+flowchart TD
+    Crawler[Public Website Crawler] --> Validate[Snapshot Validation]
+    Scheduler[Snapshot Scheduler - planned] --> Crawler
+    Validate --> Raw[Immutable Raw Snapshots]
+    Raw --> Master[Product Master - derived identity]
+    Raw --> PriceHistory[Price History]
+    Raw --> DemandHistory[Demand and Review History]
+    Master --> Features[Feature Engineering]
+    PriceHistory --> Features
+    DemandHistory --> Features
+    Features --> Forecast[Forecasting Engine]
+    Forecast --> Evaluation[Rolling-origin Evaluation]
+    Forecast --> Ranking[Demand Ranking]
+    Evaluation --> Ranking
+    Ranking --> Profit[Profitability Analysis]
+    Profit --> Allocation[Investment Allocation - planned]
+    Allocation --> Dashboard[Market Case Dashboard]
+    Ranking --> Dashboard
+    Evaluation --> Dashboard
+```
+
+| Layer | Responsibility | Current implementation |
+| --- | --- | --- |
+| 1. Data Collection | Public crawler, snapshot schedule, validation | Static/Playwright crawler and timestamp validation exist. Scheduler is not implemented. |
+| 2. Market Data Warehouse | Raw captures, stable product identity, price and demand history | Timestamped CSV partitions and a market ledger exist. Product master and dedicated history tables are logical views, not separate persisted tables yet. |
+| 3. Feature Engineering | Sales/review velocity, price movement, relative index, lifecycle | Sales/review proxies, snapshot-local relative index and basic lifecycle label exist. Price movement features remain to be added. |
+| 4. Forecasting Engine | Baselines, intermittent models, quantiles and evaluation | Weighted recent-rate baseline, P10/P50/P90 bands and minimum-gap walk-forward evaluation exist. Naive/ETS/Croston/SBA model comparison remains to be added. |
+| 5. Portfolio Optimization | Demand ranking, profitability and budget allocation | Market ranking exists. Reliable market profitability and constrained budget allocation require cost/margin and budget inputs and are not implemented. |
+| 6. Market Case Dashboard | Monitoring and decision support | Five dashboard sections show overview, product history, forecast, evaluation and portfolio ranking. |
 
 ## 3. Thành phần hệ thống
 

@@ -479,34 +479,55 @@ pytest -v
 
 Crawler thu thập thông tin sản phẩm (tên, giá, đánh giá, lượt bán, thương hiệu) từ website công khai. Mỗi lần crawl được chuẩn hóa, deduplicate và lưu thành snapshot có timestamp trong market-only store. Market snapshot không được đưa vào Olist training hoặc backtest.
 
-Market pipeline tạo demand proxy từ chênh lệch sold/review counters, hoặc relative market index khi website không cung cấp counters; dự báo P10/P50/P90 cho 7/30/90 ngày; đánh giá walk-forward khi đã có các snapshot sau đó; và xếp hạng market portfolio. Forecast là proxy, không phải số đơn hàng thực.
+Market pipeline tạo demand proxy từ chênh lệch sold/review counters. Relative market index chỉ được tạo khi snapshot có bằng chứng cầu ở các sản phẩm cùng nhóm; nếu không có tín hiệu, SKU được đánh dấu `no_demand_signal` và không có forecast. Relative index không được quy đổi thành sản lượng hoặc doanh thu. Forecast là proxy, không phải số đơn hàng thực.
 
 Artifacts được lưu riêng tại `data/raw/market_snapshots/`, `data/processed/market_snapshot_ledger.csv` và các file `data/outputs/market_*`. Cần crawl cùng nguồn định kỳ để tích lũy lịch sử và đánh giá forecast.
 
-### 8.1. Thu thập Web HTML tĩnh (Static Engine)
+#### Kiến trúc Vietnam Market Intelligence
 
-Sử dụng thư viện `requests` kết hợp `BeautifulSoup4` cho các trang web hiển thị nội dung trực tiếp qua HTML tĩnh:
-
-**Cách 1: Sử dụng file cấu hình JSON mẫu (Khuyến nghị)**
-```powershell
-python scripts\crawl_public_site.py configs\books_to_scrape.json --top-n 50
+```text
+1. Data Collection       Crawler -> validation -> scheduled snapshots (scheduler planned)
+2. Market Data Warehouse Raw snapshots -> product identity -> price/demand history
+3. Feature Engineering   Sales/review velocity -> price movement -> market index -> lifecycle
+4. Forecasting Engine    Baselines -> intermittent models -> probabilistic forecasts -> evaluation
+5. Portfolio Optimization Demand ranking -> profitability -> budget allocation
+6. Market Case Dashboard Overview -> product intelligence -> forecast -> evaluation -> decisions
 ```
 
-**Cách 2: Chạy trực tiếp qua tham số dòng lệnh CLI**
+Hiện crawler, snapshot ledger, kiểm tra chất lượng, demand proxies, probabilistic proxy bands, walk-forward evaluation, ranking và dashboard đã có. Scheduler định kỳ, kho product master/history tách riêng, Croston/SBA và budget-constrained allocation là các phần tiếp theo; chi tiết trạng thái được ghi trong [system design](docs/system_design.md) và [Market Intelligence design](docs/market_forecasting.md).
+
+### 8.1. Thử crawler với website demo laptop (Static Engine)
+
+Market Case có preset cho [Web Scraper test site — laptops](https://webscraper.io/test-sites/e-commerce/static/computers/laptops), một trang demo thương mại điện tử khác với bookstore. Đây là cách nhanh nhất để thử crawl:
+
+1. Chạy `streamlit run app.py --server.port 8501`, sau đó mở trang **Market Case** ở thanh điều hướng. Có thể chạy riêng bằng `streamlit run pages\Market_Case.py --server.port 8502`.
+2. Mở **Add market snapshot** và chọn **Crawl public website**.
+3. Chọn preset **Web Scraper test site — laptops**. URL, tên nguồn, category và các selector được điền sẵn:
+
+   | Trường | Selector |
+   | --- | --- |
+   | Product card | `div.thumbnail` |
+   | Title / product link | `a.title` |
+   | Price | `h4.price` |
+   | Review count | `.ratings .pull-right` |
+
+4. Để crawler ở chế độ `static`, giữ `Pages` bằng `1`, rồi bấm **Crawl, save snapshot and forecast**. Product link được lấy từ thuộc tính `href` để hỗ trợ nhận diện cùng SKU qua snapshot.
+
+Trang demo có giá và số review nhưng không cung cấp sold counter đáng tin cậy. Một snapshot chỉ tạo trạng thái ban đầu; cần crawl lại cùng nguồn vào các thời điểm sau để tính review velocity và đánh giá forecast theo lịch sử. Không diễn giải giá hoặc relative market index thành lượng bán hay doanh thu.
+
+**Dùng CLI với cấu hình website riêng:**
+
 ```powershell
 python scripts\crawl_public_site.py `
-  --url "https://books.toscrape.com/catalogue/page-{page}.html" `
-  --site-name "Books to Scrape" `
-  --product-selector "article.product_pod" `
-  --field "title=h3 a" `
-  --attribute "title=title" `
-  --field "price=.price_color" `
-  --field "rating=p.star-rating" `
-  --attribute "rating=class" `
-  --field "product_url=h3 a" `
+  --url "https://shop.example.vn/category?page={page}" `
+  --site-name "My public source" `
+  --product-selector "article.product-card" `
+  --field "title=.product-title" `
+  --field "price=.price" `
+  --field "product_url=a.product-link" `
   --attribute "product_url=href" `
-  --constant "category=Books" `
-  --pages 2 `
+  --constant "category=Electronics" `
+  --pages 1 `
   --top-n 30
 ```
 

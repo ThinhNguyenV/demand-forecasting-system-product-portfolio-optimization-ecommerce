@@ -29,16 +29,30 @@ st.markdown(
         font-family: 'JetBrains Mono', monospace;
     }
     [data-testid="stSidebar"] {
-        background-color: #1E293B;
+        background-color: #F8FAFC;
+        border-right: 1px solid #E2E8F0;
+    }
+    [data-testid="stSidebar"] > div:first-child {
+        background-color: #F8FAFC;
     }
     [data-testid="stSidebar"] .stMarkdown p,
     [data-testid="stSidebar"] .stMarkdown h1,
     [data-testid="stSidebar"] .stMarkdown h2,
     [data-testid="stSidebar"] .stMarkdown h3,
+    [data-testid="stSidebar"] .stMarkdown h4,
     [data-testid="stSidebar"] label,
     [data-testid="stSidebar"] .stSlider label,
-    [data-testid="stSidebar"] .stRadio label {
-        color: #E2E8F0 !important;
+    [data-testid="stSidebar"] .stRadio label,
+    [data-testid="stSidebar"] [data-testid="stSidebarNav"] a,
+    [data-testid="stSidebar"] [data-testid="stSidebarNav"] span {
+        color: #334155 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stSidebarNavLink"] {
+        border-radius: 8px;
+    }
+    [data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] {
+        background-color: #D1FAE5;
+        color: #065F46 !important;
     }
     [data-testid="stSidebar"] .stButton > button {
         background: #059669;
@@ -173,7 +187,7 @@ st.markdown(
 )
 
 with st.sidebar:
-    st.markdown("<div class='eyebrow' style='color:#E2E8F0;'>Olist Pipeline</div>", unsafe_allow_html=True)
+    st.markdown("<div class='eyebrow'>Olist Pipeline</div>", unsafe_allow_html=True)
     st.header("Control Center")
     horizon = st.slider("Forecast horizon", min_value=1, max_value=12, value=6)
     top_n = st.slider("Portfolio size", min_value=10, max_value=100, value=30)
@@ -553,18 +567,27 @@ with tab_tiki:
         status = market_metrics.iloc[0].get("status", "unknown")
         if status == "insufficient_snapshots":
             st.info("Chưa đủ nhiều snapshot để đánh giá sai số theo thời gian. Forecast hiện là market-demand proxy; hãy crawl lại định kỳ để tích lũy lịch sử.")
+        elif status == "intervals_too_close":
+            st.info("Snapshot quá gần nhau so với ngưỡng backtest; các cặp này được bỏ qua để tránh tạo sai số giả.")
         else:
             metric_cols = st.columns(4)
             metric_cols[0].metric("Walk-forward observations", f"{int(market_metrics.iloc[0].get('observations', 0)):,}")
             metric_cols[1].metric("Market proxy MAE", f"{market_metrics.iloc[0].get('mae', float('nan')):,.2f}")
             metric_cols[2].metric("Market proxy WAPE", f"{market_metrics.iloc[0].get('wape', float('nan')):.1%}")
             metric_cols[3].metric("Forecast bias", f"{market_metrics.iloc[0].get('bias', float('nan')):,.2f}")
+        if "sales_based_coverage" in market_metrics.columns:
+            coverage_cols = st.columns(3)
+            coverage_cols[0].metric("Sales signal coverage", f"{market_metrics.iloc[0].get('sales_based_coverage', 0):.1%}")
+            coverage_cols[1].metric("SKUs with sales counter", f"{int(market_metrics.iloc[0].get('sales_based_sku_count', 0)):,}")
+            coverage_cols[2].metric("Relative-index SKUs", f"{int(market_metrics.iloc[0].get('relative_index_sku_count', 0)):,}")
     if not market_forecast.empty:
         market_forecast["captured_at"] = pd.to_datetime(market_forecast["captured_at"], errors="coerce")
         st.caption("Các forecast là demand proxy suy ra từ biến động sold/review counters; khi thiếu counters, dùng relative market index. Chúng không được trộn vào Olist training hoặc backtest.")
         st.dataframe(market_forecast.sort_values("forecast_30d_p50", ascending=False), width="stretch", hide_index=True)
         if not market_metrics.empty and market_metrics.iloc[0].get("status") == "evaluated":
             with st.expander("Market forecast evaluation details"):
+                if "scope" in market_metrics.columns:
+                    st.dataframe(market_metrics[market_metrics.scope == "sku"], width="stretch", hide_index=True)
                 st.dataframe(read_csv(paths.market_forecast_evaluation_details), width="stretch", hide_index=True)
     if not market_features.empty:
         st.caption(f"Accumulated snapshot observations: {len(market_features):,}. Raw partitions: {paths.market_snapshots_dir}")
@@ -697,6 +720,8 @@ with tab_tiki:
                 r_css = st.text_input("Rating Selector (Đánh giá):", value=def_rating_css, placeholder="p.star-rating hoặc .rating (để trống nếu web không có)")
                 r_attr = st.text_input("Rating Attribute (để trống nếu lấy text):", value=def_rating_attr, placeholder="class, data-value hoặc để trống")
                 u_css = st.text_input("Product Link Selector (URL chi tiết):", value=def_url_css, placeholder="h3 a hoặc a[href*='.htm']")
+                sold_css = st.text_input("Sold Counter Selector (đã bán):", placeholder=".sold-count hoặc [data-sold]")
+                review_count_css = st.text_input("Review Count Selector (số đánh giá):", placeholder=".review-count")
                 cat_val = st.text_input("Category mặc định:", value=def_category, placeholder="Books, Đồ điện tử, v.v.")
 
             if st.button("🚀 Bắt đầu Crawl & Phân tích ngay", type="primary", width="stretch"):
@@ -722,6 +747,10 @@ with tab_tiki:
                             fields["price"] = FieldSelector(css=pr_css.strip())
                         if r_css.strip():
                             fields["rating"] = FieldSelector(css=r_css.strip(), attribute=r_attr.strip() or None)
+                        if sold_css.strip():
+                            fields["sold"] = FieldSelector(css=sold_css.strip())
+                        if review_count_css.strip():
+                            fields["review_count"] = FieldSelector(css=review_count_css.strip())
                         if u_css.strip():
                             fields["product_url"] = FieldSelector(css=u_css.strip(), attribute="href")
 

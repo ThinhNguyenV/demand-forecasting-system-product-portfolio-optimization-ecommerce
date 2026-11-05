@@ -39,6 +39,7 @@ class PipelinePaths:
     market_forecast_evaluation: Path = OUTPUT_DIR / "market_forecast_evaluation.csv"
     market_forecast_evaluation_details: Path = OUTPUT_DIR / "market_forecast_evaluation_details.csv"
     market_portfolio: Path = OUTPUT_DIR / "market_portfolio_ranking.csv"
+    market_data_quality: Path = OUTPUT_DIR / "market_data_quality.csv"
 
 
 def ensure_directories() -> None:
