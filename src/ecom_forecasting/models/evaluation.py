@@ -3,7 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from .forecasting import GLOBAL_RANDOM_FOREST_MODEL, PATTERN_ROUTED_MODEL, SUPPORTED_MODELS, forecast_demand, forecast_series
+from .forecasting import (GLOBAL_RANDOM_FOREST_MODEL, PATTERN_ROUTED_MODEL, SUPPORTED_MODELS,
+                          _infer_demand_pattern, forecast_demand, forecast_series)
 
 
 def backtest_demand(
@@ -11,11 +12,77 @@ def backtest_demand(
     test_months: int = 3,
     model_name: str = "exp_smoothing",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    details = _backtest_details(history, test_months=test_months, model_name=model_name)
+    details = rolling_origin_backtest(history, horizon=test_months, model_name=model_name)
     if details.empty:
         return details, pd.DataFrame()
     metrics = summarize_backtest(details)
     return details, metrics
+
+
+def rolling_origin_backtest(
+    history: pd.DataFrame,
+    horizon: int = 3,
+    model_name: str = "exp_smoothing",
+    min_train_months: int = 6,
+    step: int = 1,
+) -> pd.DataFrame:
+    """Evaluate every expanding-window forecast origin without exposing future rows."""
+    required = {"date", "sku", "quantity", "category", "title"}
+    missing = required.difference(history.columns)
+    if missing:
+        raise ValueError(f"Missing required demand columns: {sorted(missing)}")
+    if horizon <= 0 or step <= 0:
+        raise ValueError("horizon and step must be positive")
+    data = history.copy()
+    data["date"] = pd.to_datetime(data["date"])
+    data = data.sort_values(["date", "sku"])
+    dates = pd.DatetimeIndex(sorted(data["date"].dropna().unique()))
+    rows: list[dict[str, object]] = []
+    for origin in range(min_train_months, len(dates) - horizon + 1, step):
+        train_dates = dates[:origin]
+        test_dates = dates[origin : origin + horizon]
+        train = data[data.date.isin(train_dates)].copy()
+        actual = data[data.date.isin(test_dates)].copy()
+        if model_name in {GLOBAL_RANDOM_FOREST_MODEL, PATTERN_ROUTED_MODEL}:
+            forecasts = forecast_demand(train, horizon=horizon, model_name=model_name)
+            forecasts["date"] = pd.to_datetime(forecasts["date"])
+            merged = actual.merge(forecasts, on=["sku", "date"], suffixes=("_actual", "_forecast"))
+            for row in merged.itertuples(index=False):
+                a, p = float(row.quantity), float(row.forecast_quantity)
+                rows.append({"origin": train_dates[-1].date().isoformat(), "model": model_name,
+                    "date": pd.Timestamp(row.date).date().isoformat(), "sku": row.sku,
+                    "title": getattr(row, "title_actual", row.sku),
+                    "category": getattr(row, "category_actual", "unknown"),
+                    "actual_quantity": a, "predicted_quantity": p, "error": p-a,
+                    "absolute_error": abs(p-a), "squared_error": (p-a)**2})
+            continue
+        for sku, train_sku in train.groupby("sku"):
+            monthly = train_sku.set_index("date")["quantity"].asfreq("MS").fillna(0)
+            if len(monthly) < min_train_months:
+                continue
+            test_sku = actual[actual.sku.eq(sku)].set_index("date")["quantity"].asfreq("MS")
+            pred = np.maximum(forecast_series(monthly, horizon, model_name), 0)
+            meta = train_sku.sort_values("date").iloc[-1]
+            for date, a, p in zip(test_dates, test_sku.reindex(test_dates).fillna(0), pred):
+                error = float(p - a)
+                rows.append({"origin": train_dates[-1].date().isoformat(), "model": model_name,
+                    "date": date.date().isoformat(), "sku": sku, "title": meta.title,
+                    "category": meta.category, "actual_quantity": float(a),
+                    "demand_pattern": _infer_demand_pattern(monthly),
+                    "predicted_quantity": float(p), "error": error,
+                    "absolute_error": abs(error), "squared_error": error**2})
+    return pd.DataFrame(rows)
+
+
+def benchmark_by_demand_pattern(details: pd.DataFrame) -> pd.DataFrame:
+    """Summarize model quality by SKU demand pattern when pattern labels are present."""
+    if details.empty or "demand_pattern" not in details:
+        return pd.DataFrame()
+    return details.groupby(["demand_pattern", "model"], as_index=False).agg(
+        sku_count=("sku", "nunique"), observations=("actual_quantity", "count"),
+        mae=("absolute_error", "mean"), rmse=("squared_error", lambda x: float(np.sqrt(x.mean()))),
+        bias=("error", "mean"),
+    )
 
 
 def benchmark_forecast_models(
@@ -24,7 +91,7 @@ def benchmark_forecast_models(
     model_names: tuple[str, ...] = SUPPORTED_MODELS,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     all_details = [
-        _backtest_details(history, test_months=test_months, model_name=model_name)
+        rolling_origin_backtest(history, horizon=test_months, model_name=model_name)
         for model_name in model_names
     ]
     details = pd.concat([item for item in all_details if not item.empty], ignore_index=True)

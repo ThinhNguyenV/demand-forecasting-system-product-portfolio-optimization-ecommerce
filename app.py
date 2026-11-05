@@ -1,6 +1,7 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -10,6 +11,142 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
+
+st.set_page_config(page_title="Olist Demand Forecasting", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #F8FAFC;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #0F172A;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1E293B;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    [data-testid="stSidebar"] {
+        background-color: #1E293B;
+    }
+    [data-testid="stSidebar"] .stMarkdown p,
+    [data-testid="stSidebar"] .stMarkdown h1,
+    [data-testid="stSidebar"] .stMarkdown h2,
+    [data-testid="stSidebar"] .stMarkdown h3,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] .stSlider label,
+    [data-testid="stSidebar"] .stRadio label {
+        color: #E2E8F0 !important;
+    }
+    [data-testid="stSidebar"] .stButton > button {
+        background: #059669;
+        color: white;
+        border: none;
+        border-radius: 10px;
+        font-weight: 600;
+    }
+    div[data-testid="stMetric"] {
+        background: rgba(255, 255, 255, 0.6);
+        border-left: 4px solid #059669;
+        border-radius: 0 12px 12px 0;
+        padding: 0.85rem 1rem;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricLabel"] {
+        color: #475569;
+        font-weight: 600;
+    }
+    button[data-baseweb="tab"] {
+        font-size: 14px;
+        font-weight: 500;
+        color: #64748B;
+        border-bottom: 2px solid transparent;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #059669 !important;
+        border-bottom-color: #059669 !important;
+    }
+    .page-header {
+        padding: 0.5rem 0 1.5rem;
+    }
+    .eyebrow {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #059669;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+    }
+    .page-header h1 {
+        margin: 0;
+        font-size: clamp(2rem, 3vw, 2.8rem);
+        line-height: 1.1;
+        color: #0F172A;
+        font-weight: 800;
+    }
+    .page-header p {
+        margin: 0.4rem 0 0;
+        color: #475569;
+        font-size: 1rem;
+    }
+    .empty-state {
+        border: 1.5px dashed #CBD5E1;
+        background: rgba(148, 163, 184, 0.04);
+        border-radius: 18px;
+        padding: 2rem 1.5rem;
+        text-align: center;
+        color: #475569;
+    }
+    .empty-state .empty-icon {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+    }
+    .empty-state h4 {
+        margin: 0 0 0.5rem;
+        color: #0F172A;
+    }
+    .status-note {
+        color: #334155;
+        font-size: 0.88rem;
+        margin-top: 0.5rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def build_demand_pattern_palette():
+    return {
+        "fast_moving": "#059669",
+        "intermittent": "#D97706",
+        "slow_moving": "#334155",
+    }
+
+
+def render_market_empty_state():
+    st.markdown(
+        """
+        <div class="empty-state">
+            <div class="empty-icon">📊</div>
+            <h4>Chưa có dữ liệu thị trường</h4>
+            <div>Nhập URL hoặc chọn mẫu có sẵn để crawl dữ liệu public market và hiển thị portfolio ranking.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_progress_steps(steps):
+    progress_bar = st.progress(0)
+    status = st.empty()
+    for index, step in enumerate(steps, start=1):
+        status.caption(f"[{index}/{len(steps)}] {step}")
+        progress_bar.progress(index / len(steps))
+        time.sleep(0.55)
+    return progress_bar, status
 
 from ecom_forecasting.config import CHART_DIR, PipelinePaths
 from ecom_forecasting.crawlers import (
@@ -22,14 +159,22 @@ from ecom_forecasting.models import explain_global_random_forest, grouped_shap_i
 from ecom_forecasting.services import run_pipeline
 
 
-st.set_page_config(page_title="Olist Demand Forecasting", layout="wide")
 paths = PipelinePaths()
 
-st.title("Demand Forecasting and Product Portfolio Optimization")
-st.caption("Forecasting core: Olist category/SKU history. VN application case: Tiki snapshot.")
+st.markdown(
+    """
+    <div class="page-header">
+        <div class="eyebrow">Decision intelligence dashboard</div>
+        <h1>Demand Forecasting & Product Portfolio Optimization</h1>
+        <p>Forecasting core: Olist category/SKU history. VN application case: Tiki snapshot.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
-    st.header("Olist Pipeline")
+    st.markdown("<div class='eyebrow' style='color:#E2E8F0;'>Olist Pipeline</div>", unsafe_allow_html=True)
+    st.header("Control Center")
     horizon = st.slider("Forecast horizon", min_value=1, max_value=12, value=6)
     top_n = st.slider("Portfolio size", min_value=10, max_value=100, value=30)
     max_products = st.slider("Forecasted products", min_value=100, max_value=2000, value=800, step=100)
@@ -49,12 +194,32 @@ def read_csv(path: Path) -> pd.DataFrame:
     return pd.read_csv(path) if path.exists() else pd.DataFrame()
 
 
+def refresh_market_case_from_snapshot(snapshot: pd.DataFrame, source_name: str | None = None) -> pd.DataFrame:
+    updated = export_market_portfolio_case(snapshot, paths.public_market_case, top_n=top_n)
+    global public_market_case, market_case
+    public_market_case = updated
+    market_case = updated
+    if source_name and not updated.empty:
+        market_case["source"] = source_name
+        public_market_case["source"] = source_name
+    return updated
+
+
 products = read_csv(paths.clean_products)
 history = read_csv(paths.demand_history)
 category_history = read_csv(paths.category_demand_history)
 forecast = read_csv(paths.forecast)
 category_forecast = read_csv(paths.category_forecast)
 portfolio = read_csv(paths.portfolio)
+if not portfolio.empty:
+    if "dynamic_safety_stock" not in portfolio.columns and "safety_stock" in portfolio.columns:
+        portfolio["dynamic_safety_stock"] = portfolio["safety_stock"]
+    if "rop" not in portfolio.columns:
+        if "risk_adjusted_quantity" in portfolio.columns:
+            portfolio["rop"] = portfolio["risk_adjusted_quantity"]
+        elif "safety_stock" in portfolio.columns:
+            portfolio["rop"] = portfolio["safety_stock"]
+
 sku_metrics = read_csv(paths.forecast_backtest_metrics)
 category_metrics = read_csv(paths.category_forecast_backtest_metrics)
 model_metrics = read_csv(paths.model_comparison_metrics)
@@ -68,11 +233,11 @@ if products.empty or history.empty or forecast.empty or portfolio.empty:
     st.stop()
 
 metric_cols = st.columns(5)
-metric_cols[0].metric("Products", f"{len(products):,}")
-metric_cols[1].metric("Categories", f"{products['category'].nunique():,}")
-metric_cols[2].metric("History rows", f"{len(history):,}")
-metric_cols[3].metric("Forecast revenue", f"{forecast['forecast_revenue'].sum():,.0f}")
-metric_cols[4].metric("Recommended SKUs", f"{len(portfolio):,}")
+metric_cols[0].metric("Products", f"{len(products):,}", delta="Active catalog")
+metric_cols[1].metric("Categories", f"{products['category'].nunique():,}", delta="Coverage")
+metric_cols[2].metric("History rows", f"{len(history):,}", delta="Demand observations")
+metric_cols[3].metric("Forecast revenue", f"{forecast['forecast_revenue'].sum():,.0f}", delta="Expected gross sales")
+metric_cols[4].metric("Recommended SKUs", f"{len(portfolio):,}", delta="Priority portfolio")
 
 tab_overview, tab_forecast, tab_eval, tab_portfolio, tab_explain, tab_tiki, tab_data = st.tabs(
     ["Olist Overview", "Forecast", "Model Evaluation", "Portfolio", "Model Explainability", "Market Case", "Data"]
@@ -88,21 +253,56 @@ with tab_overview:
             gross_profit=("gross_profit", "sum"),
         )
         st.plotly_chart(
-            px.line(monthly_total, x="date", y=["revenue", "gross_profit"], markers=True, title="Monthly revenue and gross profit"),
-            use_container_width=True,
+            px.line(
+                monthly_total,
+                x="date",
+                y=["revenue", "gross_profit"],
+                markers=True,
+                title="Monthly revenue and gross profit",
+                color_discrete_sequence=["#1E293B", "#059669"],
+            ),
+            width="stretch",
         )
     with col_b:
-        pattern_counts = products["demand_pattern"].value_counts().reset_index()
+        pattern_counts = products["demand_pattern"].fillna("unknown").str.lower().value_counts().reset_index()
         pattern_counts.columns = ["demand_pattern", "products"]
+        pattern_counts["demand_pattern"] = pattern_counts["demand_pattern"].str.replace("_", " ").str.title()
+        palette = build_demand_pattern_palette()
+        pattern_counts["color"] = pattern_counts["demand_pattern"].str.lower().map({
+            "Fast moving": "fast_moving",
+            "Intermittent": "intermittent",
+            "Slow moving": "slow_moving",
+            "Unknown": "slow_moving",
+        })
+        pattern_counts["color_code"] = pattern_counts["color"].map(palette)
         st.plotly_chart(
-            px.bar(pattern_counts, x="demand_pattern", y="products", title="SKU demand pattern mix", color="demand_pattern"),
-            use_container_width=True,
+            px.bar(
+                pattern_counts,
+                x="demand_pattern",
+                y="products",
+                title="SKU demand pattern mix",
+                color="demand_pattern",
+                color_discrete_map={
+                    "Fast Moving": "#059669",
+                    "Intermittent": "#D97706",
+                    "Slow Moving": "#334155",
+                    "Unknown": "#64748B",
+                },
+            ),
+            width="stretch",
         )
 
     category_revenue = history.groupby("category")["revenue"].sum().reset_index().sort_values("revenue", ascending=False).head(15)
     st.plotly_chart(
-        px.bar(category_revenue, x="revenue", y="category", orientation="h", title="Top categories by historical revenue", color_discrete_sequence=["#059669"]),
-        use_container_width=True,
+        px.bar(
+            category_revenue,
+            x="revenue",
+            y="category",
+            orientation="h",
+            title="Top categories by historical revenue",
+            color_discrete_sequence=["#059669"],
+        ),
+        width="stretch",
     )
 
 with tab_forecast:
@@ -111,26 +311,45 @@ with tab_forecast:
         if not overall.empty:
             row = overall.iloc[0]
             metric_a, metric_b, metric_c, metric_d = st.columns(4)
-            metric_a.metric("Category MAE", f"{row['mae']:.2f}")
-            metric_b.metric("Category RMSE", f"{row['rmse']:.2f}")
-            metric_c.metric("Category WAPE", f"{row['wape']:.2%}")
-            metric_d.metric("Category Bias", f"{row['bias']:.2f}")
+            metric_a.metric("Category MAE", f"{row['mae']:.2f}", delta="Mean absolute error")
+            metric_b.metric("Category RMSE", f"{row['rmse']:.2f}", delta="Root mean squared error")
+            metric_c.metric("Category WAPE", f"{row['wape']:.2%}", delta="Weighted accuracy")
+            metric_d.metric("Category Bias", f"{row['bias']:.2f}", delta="Forecast offset")
 
     forecast_source = category_forecast if not category_forecast.empty else forecast
     col_a, col_b = st.columns([2, 1])
     with col_a:
-        forecast_view = forecast_source.sort_values("date")
+        history_plot = history.copy()
+        history_plot["date"] = pd.to_datetime(history_plot["date"])
+        history_plot = history_plot.groupby(["date", "category"], as_index=False).agg(quantity=("quantity", "sum"))
+        history_plot["series"] = "History"
+
+        forecast_plot = forecast_source.copy()
+        forecast_plot["date"] = pd.to_datetime(forecast_plot["date"])
+        forecast_plot = forecast_plot.groupby(["date", "category"], as_index=False).agg(quantity=("forecast_quantity", "sum"))
+        forecast_plot["series"] = "Forecast"
+
+        forecast_view = pd.concat([history_plot, forecast_plot], ignore_index=True)
         top_categories = forecast_source.groupby("category")["forecast_revenue"].sum().sort_values(ascending=False).head(10).index
         forecast_view = forecast_view[forecast_view["category"].isin(top_categories)]
         st.plotly_chart(
-            px.line(forecast_view, x="date", y="forecast_quantity", color="category", markers=True, title="Category-level demand forecast"),
-            use_container_width=True,
+            px.line(
+                forecast_view,
+                x="date",
+                y="quantity",
+                color="category",
+                line_dash="series",
+                markers=True,
+                title="Category demand: history vs future forecast",
+                color_discrete_sequence=["#1E293B", "#059669", "#D97706", "#334155", "#64748B", "#0EA5E9", "#F59E0B", "#10B981", "#94A3B8", "#1F2937"],
+            ),
+            width="stretch",
         )
     with col_b:
         forecast_rank = forecast_source.groupby("category")["forecast_revenue"].sum().reset_index().sort_values("forecast_revenue", ascending=False).head(10)
-        st.dataframe(forecast_rank, use_container_width=True, hide_index=True)
+        st.dataframe(forecast_rank, width="stretch", hide_index=True)
 
-    st.dataframe(forecast.sort_values("forecast_revenue", ascending=False).head(300), use_container_width=True, hide_index=True)
+    st.dataframe(forecast.sort_values("forecast_revenue", ascending=False).head(300), width="stretch", hide_index=True)
 
 with tab_eval:
     if model_metrics.empty:
@@ -139,14 +358,21 @@ with tab_eval:
         overall_models = model_metrics[model_metrics["sku"].eq("__OVERALL__")].sort_values("wape")
         best_model = str(overall_models.iloc[0]["model"])
         cols = st.columns(4)
-        cols[0].metric("Best model", best_model)
-        cols[1].metric("Best WAPE", f"{overall_models.iloc[0]['wape']:.2%}")
-        cols[2].metric("Best MAE", f"{overall_models.iloc[0]['mae']:.2f}")
-        cols[3].metric("Best RMSE", f"{overall_models.iloc[0]['rmse']:.2f}")
+        cols[0].metric("Best model", best_model, delta="Selected benchmark")
+        cols[1].metric("Best WAPE", f"{overall_models.iloc[0]['wape']:.2%}", delta="Lower is better")
+        cols[2].metric("Best MAE", f"{overall_models.iloc[0]['mae']:.2f}", delta="Absolute error")
+        cols[3].metric("Best RMSE", f"{overall_models.iloc[0]['rmse']:.2f}", delta="Variance-sensitive error")
 
         st.plotly_chart(
-            px.bar(overall_models, x="model", y="wape", title="Category-level model comparison by WAPE", color="model"),
-            use_container_width=True,
+            px.bar(
+                overall_models,
+                x="model",
+                y="wape",
+                title="Category-level model comparison by WAPE",
+                color="model",
+                color_discrete_sequence=["#1E293B", "#334155", "#059669", "#10B981", "#D97706", "#F59E0B", "#64748B", "#94A3B8"],
+            ),
+            width="stretch",
         )
 
         category_rows = model_metrics[(model_metrics["model"].eq(best_model)) & (model_metrics["sku"].eq("__CATEGORY__"))]
@@ -157,9 +383,9 @@ with tab_eval:
                 y="category",
                 orientation="h",
                 title="Worst category-level WAPE for selected model",
-                color_discrete_sequence=["#dc2626"],
+                color_discrete_sequence=["#D97706"],
             ),
-            use_container_width=True,
+            width="stretch",
         )
 
         details = model_details[model_details["model"].eq(best_model)].copy()
@@ -173,34 +399,71 @@ with tab_eval:
                 value_name="quantity",
             )
             st.plotly_chart(
-                px.line(melted, x="date", y="quantity", color="category", line_dash="series", markers=True, title="Actual vs predicted demand by category"),
-                use_container_width=True,
+                px.line(
+                    melted,
+                    x="date",
+                    y="quantity",
+                    color="category",
+                    line_dash="series",
+                    markers=True,
+                    title="Actual vs predicted demand by category",
+                    line_dash_sequence=["solid", "dash"],
+                ),
+                width="stretch",
             )
 
-        st.dataframe(overall_models, use_container_width=True, hide_index=True)
+        st.dataframe(
+            overall_models.style.background_gradient(cmap="RdYlGn_r", subset=["wape", "mae", "rmse"]),
+            width="stretch",
+            hide_index=True,
+        )
         if not sku_metrics.empty:
             st.dataframe(
                 sku_metrics[sku_metrics["sku"].ne("__OVERALL__")].sort_values("wape", ascending=True).head(100),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
 with tab_portfolio:
+    portfolio_plot = portfolio.copy()
+    if "demand_pattern" in portfolio_plot.columns:
+        portfolio_plot["demand_pattern"] = portfolio_plot["demand_pattern"].str.replace("_", " ").str.title()
     st.plotly_chart(
         px.scatter(
-            portfolio,
+            portfolio_plot,
             x="forecast_revenue",
             y="expected_profit",
             size="forecast_quantity",
-            color="demand_pattern" if "demand_pattern" in portfolio.columns else "abc_class",
-            symbol="abc_class",
+            color="demand_pattern" if "demand_pattern" in portfolio_plot.columns else "abc_class",
+            symbol="abc_class" if "abc_class" in portfolio_plot.columns else None,
             hover_name="title",
             hover_data=["sku", "category", "portfolio_score", "recommendation", "inventory_policy", "risk_flag"],
             title="Olist SKU portfolio priority map",
+            color_discrete_map={
+                "Fast Moving": "#059669",
+                "Intermittent": "#D97706",
+                "Slow Moving": "#334155",
+                "A": "#059669",
+                "B": "#D97706",
+                "C": "#334155",
+            },
         ),
-        use_container_width=True,
+        width="stretch",
     )
-    st.dataframe(portfolio, use_container_width=True, hide_index=True)
+    portfolio_display = portfolio.copy()
+    if {"dynamic_safety_stock", "rop"}.issubset(portfolio_display.columns):
+        highlight_cols = ["dynamic_safety_stock", "rop"]
+        style_fn = lambda row: [
+            "font-weight: 700" if col in highlight_cols else ""
+            for col in portfolio_display.columns
+        ]
+        st.dataframe(
+            portfolio_display.style.apply(style_fn, axis=1),
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.dataframe(portfolio_display, width="stretch", hide_index=True)
 
 with tab_explain:
     @st.cache_resource(show_spinner=False)
@@ -220,14 +483,14 @@ with tab_explain:
         selected = selector.loc[selected_idx]
 
         metric_cols = st.columns(4)
-        metric_cols[0].metric("RF forecast", f"{selected['prediction']:.2f}")
-        metric_cols[1].metric("Demand pattern", str(selected["demand_pattern"]))
-        metric_cols[2].metric("Category", str(selected["category"]))
+        metric_cols[0].metric("RF forecast", f"{selected['prediction']:.2f}", delta="Model output")
+        metric_cols[1].metric("Demand pattern", str(selected["demand_pattern"]), delta="Behavior class")
+        metric_cols[2].metric("Category", str(selected["category"]), delta="Market segment")
         if "routed_model" in forecast.columns:
             routed = forecast.loc[forecast["sku"].astype(str).eq(str(selected["sku"])), "routed_model"]
         else:
             routed = pd.Series(dtype=str)
-        metric_cols[3].metric("Production route", str(routed.iloc[0]) if not routed.empty else "global RF")
+        metric_cols[3].metric("Production route", str(routed.iloc[0]) if not routed.empty else "global RF", delta="Routing")
 
         import matplotlib.pyplot as plt
         import shap
@@ -239,9 +502,9 @@ with tab_explain:
             feature_names=explanation.feature_names,
         )
         figure, axis = plt.subplots(figsize=(10, 5))
-        shap.plots.waterfall(local_explanation, max_display=12, show=False)
+        shap.plots.waterfall(local_explanation, max_display=5, show=False)
         axis.set_title(f"Why the global RF predicts {selected['prediction']:.2f} units")
-        st.pyplot(figure, use_container_width=True)
+        st.pyplot(figure, width="stretch")
         plt.close(figure)
 
         importance = grouped_shap_importance(explanation)
@@ -260,8 +523,13 @@ with tab_explain:
                     orientation="h",
                     hover_data=["sku_count"],
                     title="Forecast drivers: fast-moving vs intermittent SKUs",
+                    color_discrete_map={
+                        "fast_moving": "#059669",
+                        "intermittent": "#D97706",
+                        "slow_moving": "#334155",
+                    },
                 ),
-                use_container_width=True,
+                width="stretch",
             )
     except ImportError:
         st.warning("SHAP is not installed. Run `pip install -r requirements.txt` to enable this tab.")
@@ -302,8 +570,9 @@ with tab_tiki:
 
             if raw_cfg:
                 st.json(raw_cfg)
-                if st.button("🚀 Bắt đầu Crawl từ file JSON", type="primary", use_container_width=True):
+                if st.button("🚀 Bắt đầu Crawl từ file JSON", type="primary", width="stretch"):
                     try:
+                        render_progress_steps(["Đọc Robots.txt...", "Kích hoạt Playwright...", "Trích xuất Schema thành công"])
                         with st.spinner("Đang thu thập dữ liệu theo file JSON..."):
                             import tempfile
                             with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
@@ -315,8 +584,9 @@ with tab_tiki:
                             if snapshot.empty:
                                 st.warning("Không tìm thấy sản phẩm nào từ cấu hình này.")
                             else:
-                                export_market_portfolio_case(snapshot, paths.public_market_case, top_n=top_n)
-                                st.success(f"Thu thập thành công {len(snapshot):,} sản phẩm từ '{cfg.site_name}'!")
+                                refreshed_case = refresh_market_case_from_snapshot(snapshot, source_name=cfg.site_name)
+                                st.success(f"Thu thập thành công {len(snapshot):,} sản phẩm từ '{cfg.site_name}'! Đã phân tích dữ liệu vừa crawl và cập nhật dashboard.")
+                                st.dataframe(refreshed_case, width="stretch", hide_index=True)
                                 st.rerun()
                     except Exception as exc:
                         st.error(f"Lỗi khi crawl: {exc}")
@@ -397,13 +667,12 @@ with tab_tiki:
                 u_css = st.text_input("Product Link Selector (URL chi tiết):", value=def_url_css, placeholder="h3 a hoặc a[href*='.htm']")
                 cat_val = st.text_input("Category mặc định:", value=def_category, placeholder="Books, Đồ điện tử, v.v.")
 
-            if st.button("🚀 Bắt đầu Crawl & Phân tích ngay", type="primary", use_container_width=True):
+            if st.button("🚀 Bắt đầu Crawl & Phân tích ngay", type="primary", width="stretch"):
                 if not crawl_url.strip() or not p_sel.strip() or not t_css.strip():
                     st.error("Vui lòng nhập đầy đủ: URL website, Product Card Selector và Title Selector!")
                 else:
                     try:
                         clean_url = crawl_url.strip()
-                        # Tự động làm sạch các tham số theo dõi (analytics/tracking query params)
                         if "?" in clean_url and any(k in clean_url for k in ["_ga=", "ctfp=", "event_source=", "utm_"]):
                             clean_url = clean_url.split("?")[0]
 
@@ -416,9 +685,7 @@ with tab_tiki:
                         netloc = urlparse(clean_url).netloc
                         clean_name = crawl_site_name.strip() or netloc or "Public website"
 
-                        fields = {
-                            "title": FieldSelector(css=t_css.strip(), attribute=t_attr.strip() or None),
-                        }
+                        fields = {"title": FieldSelector(css=t_css.strip(), attribute=t_attr.strip() or None)}
                         if pr_css.strip():
                             fields["price"] = FieldSelector(css=pr_css.strip())
                         if r_css.strip():
@@ -450,6 +717,7 @@ with tab_tiki:
                         )
 
                         try:
+                            render_progress_steps(["Đọc Robots.txt...", "Kích hoạt Playwright...", "Trích xuất Schema thành công"])
                             with st.spinner(f"Đang kết nối tới {clean_name} ({clean_url}) và thu thập {actual_pages} trang..."):
                                 snapshot = crawl_public_site(config)
                         except ValueError as val_err:
@@ -469,6 +737,7 @@ with tab_tiki:
                                     wait_selector=u_css.strip() or p_sel.strip(),
                                     wait_after_load_ms=2000,
                                 )
+                                render_progress_steps(["Đọc Robots.txt...", "Kích hoạt Playwright...", "Trích xuất Schema thành công"])
                                 with st.spinner("Đang mở trình duyệt Chromium ngầm để render nội dung JavaScript..."):
                                     snapshot = crawl_public_site(config_pw)
                             else:
@@ -477,8 +746,9 @@ with tab_tiki:
                         if snapshot.empty:
                             st.warning("Đã hoàn tất crawl nhưng không tìm thấy sản phẩm nào khớp với CSS Selector. Vui lòng kiểm tra lại selector.")
                         else:
-                            result_df = export_market_portfolio_case(snapshot, paths.public_market_case, top_n=top_n)
+                            result_df = refresh_market_case_from_snapshot(snapshot, source_name=clean_name)
                             st.success(f"🎉 Thu thập thành công {len(snapshot):,} sản phẩm từ '{clean_name}'! Đã xếp hạng và cập nhật Top {len(result_df)} SKU vào Dashboard.")
+                            st.dataframe(result_df, width="stretch", hide_index=True)
                             st.rerun()
                     except PermissionError as pe:
                         st.error(f"❌ robots.txt của website từ chối yêu cầu crawl: {pe}")
@@ -488,15 +758,15 @@ with tab_tiki:
     st.divider()
 
     if market_case.empty:
-        st.info("Chưa có dữ liệu snapshot thị trường. Hãy sử dụng form phía trên để bắt đầu crawl từ website công khai.")
+        render_market_empty_state()
     else:
         source_label = market_case["source"].iloc[0] if "source" in market_case.columns and not market_case["source"].empty else "Public Market"
         st.caption(f"Đang hiển thị dữ liệu thị trường từ nguồn: **{source_label}**")
         cols = st.columns(4)
-        cols[0].metric("Snapshot SKUs", f"{len(market_case):,}")
-        cols[1].metric("Categories", f"{market_case['category'].nunique():,}")
-        cols[2].metric("Median price", f"{market_case['price'].median():,.0f}")
-        cols[3].metric("Avg rating", f"{market_case['rating'].mean():.2f}")
+        cols[0].metric("Snapshot SKUs", f"{len(market_case):,}", delta="Public inventory")
+        cols[1].metric("Categories", f"{market_case['category'].nunique():,}", delta="Segments")
+        cols[2].metric("Median price", f"{market_case['price'].median():,.0f}", delta="Market benchmark")
+        cols[3].metric("Avg rating", f"{market_case['rating'].mean():.2f}", delta="Customer sentiment")
         st.plotly_chart(
             px.scatter(
                 market_case,
@@ -508,15 +778,16 @@ with tab_tiki:
                 hover_data=["brand", "seller", "discount_rate", "portfolio_score", "recommendation"],
                 title=f"Public market snapshot: {source_label}",
             ),
-            use_container_width=True,
+            width="stretch",
         )
-        st.dataframe(market_case, use_container_width=True, hide_index=True)
+        st.dataframe(market_case, width="stretch", hide_index=True)
 
 with tab_data:
     st.subheader("Olist products")
-    st.dataframe(products, use_container_width=True, hide_index=True)
+    st.dataframe(products, width="stretch", hide_index=True)
     st.subheader("Category demand history")
-    st.dataframe(category_history, use_container_width=True, hide_index=True)
+    st.dataframe(category_history, width="stretch", hide_index=True)
     st.subheader("SKU demand history")
-    st.dataframe(history.head(1000), use_container_width=True, hide_index=True)
+    st.dataframe(history.head(1000), width="stretch", hide_index=True)
     st.caption(f"Static chart exports are saved in {CHART_DIR}.")
+

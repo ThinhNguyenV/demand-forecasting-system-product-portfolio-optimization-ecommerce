@@ -11,6 +11,7 @@ def optimize_portfolio(
     max_category_share: float = 0.4,
     backtest_metrics: pd.DataFrame | None = None,
     service_level_z: float = 1.65,
+    lead_time_months: float | None = None,
 ) -> pd.DataFrame:
     required_products = {"sku", "title", "category", "price", "estimated_margin_rate"}
     required_forecast = {"sku", "forecast_quantity", "forecast_revenue"}
@@ -32,7 +33,8 @@ def optimize_portfolio(
     if "demand_pattern" not in portfolio.columns:
         portfolio["demand_pattern"] = "unclassified"
 
-    portfolio = _attach_forecast_uncertainty(portfolio, backtest_metrics, service_level_z=service_level_z)
+    portfolio = _attach_forecast_uncertainty(portfolio, backtest_metrics, service_level_z=service_level_z,
+                                             lead_time_months=lead_time_months)
     portfolio["expected_profit"] = (portfolio["forecast_revenue"] * portfolio["estimated_margin_rate"]).round(2)
     portfolio["risk_adjusted_revenue"] = (portfolio["risk_adjusted_quantity"] * portfolio["price"]).round(2)
     portfolio["revenue_rank_pct"] = portfolio["forecast_revenue"].rank(pct=True)
@@ -66,6 +68,7 @@ def _attach_forecast_uncertainty(
     portfolio: pd.DataFrame,
     backtest_metrics: pd.DataFrame | None,
     service_level_z: float,
+    lead_time_months: float | None = None,
 ) -> pd.DataFrame:
     result = portfolio.copy()
     result["forecast_error_std"] = 0.0
@@ -79,8 +82,13 @@ def _attach_forecast_uncertainty(
         result = result.rename(columns={"error_std": "forecast_error_std"})
         result["forecast_error_std"] = result["forecast_error_std"].fillna(0)
 
-    horizon_scale = np.sqrt(result["forecast_months"].clip(lower=1))
-    result["safety_stock"] = np.ceil(service_level_z * result["forecast_error_std"] * horizon_scale).astype(int)
+    if lead_time_months is not None and lead_time_months <= 0:
+        raise ValueError("lead_time_months must be positive")
+    effective_lead_time = (result["forecast_months"].clip(lower=1).astype(float)
+                           if lead_time_months is None else float(lead_time_months))
+    lead_time_scale = np.sqrt(effective_lead_time)
+    result["lead_time_months"] = effective_lead_time
+    result["safety_stock"] = np.ceil(service_level_z * result["forecast_error_std"] * lead_time_scale).astype(int)
     result["risk_adjusted_quantity"] = result["forecast_quantity"] + result["safety_stock"]
     denominator = result["forecast_quantity"].replace(0, np.nan)
     result["uncertainty_ratio"] = (result["safety_stock"] / denominator).replace([np.inf, -np.inf], np.nan).fillna(0)

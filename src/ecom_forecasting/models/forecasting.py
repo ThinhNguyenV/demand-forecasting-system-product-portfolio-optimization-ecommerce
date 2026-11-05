@@ -102,6 +102,35 @@ def forecast_series(series: pd.Series, horizon: int, model_name: str = "exp_smoo
     raise ValueError(f"Unsupported model_name: {model_name}. Choose one of {SUPPORTED_MODELS}")
 
 
+def forecast_quantiles(
+    point_forecast: pd.DataFrame,
+    residuals: pd.DataFrame,
+    quantiles: tuple[float, ...] = (0.1, 0.5, 0.9),
+) -> pd.DataFrame:
+    """Calibrate nonnegative P10/P50/P90 using historical out-of-fold residuals.
+
+    Backtest residuals use the convention predicted - actual. If SKU calibration is
+    unavailable, the pooled residual distribution is used.
+    """
+    required = {"sku", "forecast_quantity"}
+    if not required.issubset(point_forecast.columns):
+        raise ValueError(f"point_forecast must contain {sorted(required)}")
+    if not {"error", "sku"}.issubset(residuals.columns):
+        raise ValueError("residuals must contain sku and error columns")
+    if any(q <= 0 or q >= 1 for q in quantiles):
+        raise ValueError("quantiles must be between 0 and 1")
+    result = point_forecast.copy()
+    pooled = -pd.to_numeric(residuals["error"], errors="coerce").dropna().to_numpy()
+    grouped = {sku: -pd.to_numeric(g.error, errors="coerce").dropna().to_numpy()
+               for sku, g in residuals.groupby("sku")}
+    base = result["forecast_quantity"].astype(float).to_numpy()
+    for q in quantiles:
+        offsets = np.array([np.quantile(grouped.get(sku, pooled), q) if len(grouped.get(sku, pooled)) else 0.0
+                            for sku in result.sku])
+        result[f"p{int(q*100):02d}"] = np.maximum(base + offsets, 0).round(2)
+    return result
+
+
 def _forecast_single_series(series: pd.Series, horizon: int) -> np.ndarray:
     return forecast_series(series, horizon, model_name="exp_smoothing")
 
