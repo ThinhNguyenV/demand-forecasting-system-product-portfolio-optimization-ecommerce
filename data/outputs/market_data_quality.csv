@@ -1,0 +1,13 @@
+﻿check,count,rate,severity
+observations,200,1.0,info
+unique_products,166,1.0,info
+duplicate_product_in_snapshot,0,0.0,warning
+missing_product_identity,4,0.02,warning
+invalid_timestamp,0,0.0,error
+missing_or_zero_price,4,0.02,warning
+missing_or_zero_sold,200,1.0,warning
+missing_or_zero_review_count,200,1.0,warning
+missing_or_zero_rating,200,1.0,warning
+missing_or_zero_discount_rate,200,1.0,warning
+future_timestamp,0,0.0,error
+snapshot_intervals_below_minimum,34,0.17,warning
