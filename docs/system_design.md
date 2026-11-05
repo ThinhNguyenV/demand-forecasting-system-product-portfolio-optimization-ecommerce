@@ -24,15 +24,20 @@ Olist raw CSV
   -> Dashboard datasets and charts
 ```
 
-### Pipeline bổ trợ: Tiki case study
+### Pipeline độc lập: Vietnam Market Forecasting
 
 ```text
-Tiki public snapshot or manual CSV
-  -> Normalize product fields
-  -> Estimate market demand proxy
-  -> Rank product candidates
-  -> Export dashboard case-study dataset
+Public website crawl
+  -> Normalize and deduplicate
+  -> Immutable timestamped snapshots + market-only ledger
+  -> Snapshot-local feature engineering
+  -> 7 / 30 / 90 day demand-proxy forecasts and confidence bands
+  -> Walk-forward evaluation as captures accumulate
+  -> Market portfolio ranking
+  -> Market Case dashboard
 ```
+
+This runs in `src/ecom_forecasting/market_forecasting/` and does not write to Olist training, backtest, or forecast artifacts. Olist remains the transaction-history model validation core.
 
 ## 3. Thành phần hệ thống
 
@@ -114,6 +119,17 @@ Nhiệm vụ:
 - Chuẩn hóa dữ liệu snapshot Tiki hoặc CSV thủ công.
 - Tính demand proxy từ sold, review count, rating, discount và price.
 - Xuất `data/outputs/tiki_portfolio_case.csv` cho dashboard.
+
+### Market Forecasting
+
+Package: `src/ecom_forecasting/market_forecasting/`
+
+- Persists raw captures under `data/raw/market_snapshots/` and a separate market ledger under `data/processed/`.
+- Estimates demand from sold-counter increments, review increments, or a relative per-snapshot market index when counters are unavailable.
+- Produces 7/30/90 day P10/P50/P90 market-demand proxy forecasts and confidence scores.
+- Evaluates against subsequent snapshot intervals and reports insufficient history until a second capture exists.
+- Writes only market-prefixed feature, forecast, evaluation, and ranking artifacts.
+- `pages/Market_Case.py` exposes the market workflow without requiring Olist outputs; `scripts/crawl_public_site.py` runs the crawler and market forecast pipeline from the command line.
 
 ### Dashboard
 

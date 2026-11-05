@@ -32,8 +32,16 @@ class PipelinePaths:
     portfolio: Path = OUTPUT_DIR / "portfolio_recommendations.csv"
     tiki_portfolio_case: Path = OUTPUT_DIR / "tiki_portfolio_case.csv"
     public_market_case: Path = OUTPUT_DIR / "public_market_case.csv"
+    market_snapshots_dir: Path = RAW_DIR / "market_snapshots"
+    market_snapshot_ledger: Path = PROCESSED_DIR / "market_snapshot_ledger.csv"
+    market_features: Path = PROCESSED_DIR / "market_features.csv"
+    market_forecast: Path = OUTPUT_DIR / "market_forecast.csv"
+    market_forecast_evaluation: Path = OUTPUT_DIR / "market_forecast_evaluation.csv"
+    market_forecast_evaluation_details: Path = OUTPUT_DIR / "market_forecast_evaluation_details.csv"
+    market_portfolio: Path = OUTPUT_DIR / "market_portfolio_ranking.csv"
 
 
 def ensure_directories() -> None:
-    for directory in [RAW_DIR, OLIST_RAW_DIR, TIKI_RAW_DIR, PROCESSED_DIR, OUTPUT_DIR, CHART_DIR]:
+    for directory in [RAW_DIR, OLIST_RAW_DIR, TIKI_RAW_DIR, PROCESSED_DIR, OUTPUT_DIR, CHART_DIR,
+                      PipelinePaths.market_snapshots_dir]:
         directory.mkdir(parents=True, exist_ok=True)

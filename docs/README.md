@@ -8,19 +8,22 @@ Thư mục này gom các tài liệu thiết kế kỹ thuật, đánh giá mô 
 2. [Thiết kế hệ thống](system_design.md)
 3. [Đánh giá mô hình](model_evaluation.md)
 4. [Dashboard data dictionary](dashboard_data_dictionary.md)
+5. [Market Forecasting](market_forecasting.md)
 
 ## Vai trò từng tài liệu
 
 | File | Nội dung chính |
 | --- | --- |
-| `data_strategy.md` | Giải thích vì sao Olist là dataset forecasting chính và Tiki chỉ là case study bổ trợ cho thị trường Việt Nam. |
+| `data_strategy.md` | Vai trò của dữ liệu Olist đối với kiểm định mô hình forecasting. |
 | `system_design.md` | Kiến trúc pipeline, module code, luồng dữ liệu, output và giới hạn hệ thống. |
 | `model_evaluation.md` | Cách benchmark mô hình, metrics, kết quả category-level và diễn giải SKU-level. |
 | `dashboard_data_dictionary.md` | Từ điển dữ liệu cho các file raw, processed, outputs và dashboard-ready. |
+| `market_forecasting.md` | Luồng snapshot, demand proxy, forecast 7/30/90 ngày và evaluation độc lập với Olist. |
 
 ## Nguyên tắc thiết kế & vận hành
 
 - Olist là nguồn dữ liệu chính để đánh giá forecasting vì có lịch sử đơn hàng theo thời gian.
-- Tiki snapshot là phần minh họa khả năng áp dụng tại Việt Nam, không dùng để validate forecasting nếu chỉ có một thời điểm dữ liệu.
+- Market Forecasting tích lũy snapshot công khai tại Việt Nam trong kho riêng; không trộn vào Olist training hoặc backtest.
+- Forecast thị trường là demand proxy; cần nhiều lần crawl để có đánh giá walk-forward.
 - Category-level forecast dùng để kiểm định độ chính xác tổng thể mô hình vì chuỗi dữ liệu ổn định hơn.
 - SKU-level forecast dùng chủ yếu cho ranking, portfolio scoring và chính sách tồn kho vì nhu cầu SKU trong e-commerce thường thưa và gián đoạn.

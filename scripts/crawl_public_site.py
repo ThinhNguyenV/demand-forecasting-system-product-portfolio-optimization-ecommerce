@@ -14,8 +14,8 @@ from ecom_forecasting.crawlers import (
     FieldSelector,
     PublicSiteConfig,
     crawl_public_site,
-    export_market_portfolio_case,
 )
+from ecom_forecasting.market_forecasting import run_market_forecasting
 
 
 def _pairs(values: list[str], option: str) -> dict[str, str]:
@@ -102,8 +102,8 @@ def main() -> None:
     parser.add_argument("--load-more-count", type=int, default=0)
     parser.add_argument("--show-browser", action="store_true", help="Show Chromium while crawling.")
     parser.add_argument("--snapshot-output", type=Path, default=ROOT / "data" / "raw" / "public_market_snapshot.csv", help="Normalized public market snapshot CSV.")
-    parser.add_argument("--case-output", type=Path, default=ROOT / "data" / "outputs" / "public_market_case.csv", help="Ranked public market portfolio CSV.")
-    parser.add_argument("--top-n", type=int, default=50, help="Rows in portfolio case output.")
+    parser.add_argument("--case-output", type=Path, default=ROOT / "data" / "outputs" / "market_portfolio_ranking.csv", help="Ranked market portfolio CSV.")
+    parser.add_argument("--top-n", type=int, default=50, help="Rows in market portfolio output.")
     args = parser.parse_args()
 
     if args.config and args.url:
@@ -117,11 +117,17 @@ def main() -> None:
     snapshot = crawl_public_site(config)
     args.snapshot_output.parent.mkdir(parents=True, exist_ok=True)
     snapshot.to_csv(args.snapshot_output, index=False, encoding="utf-8-sig")
-    case = export_market_portfolio_case(snapshot, args.case_output, top_n=args.top_n)
+    result, case, forecast, metrics = run_market_forecasting(snapshot, top_n=args.top_n)
+    if args.case_output != ROOT / "data" / "outputs" / "market_portfolio_ranking.csv":
+        args.case_output.parent.mkdir(parents=True, exist_ok=True)
+        case.to_csv(args.case_output, index=False, encoding="utf-8-sig")
     print(f"Source: {config.site_name}")
     print(f"Engine: {config.engine}")
     print(f"Snapshot rows: {len(snapshot)}")
-    print(f"Portfolio case rows: {len(case)}")
+    print(f"Portfolio ranking rows: {len(case)}")
+    print(f"Accumulated snapshot rows: {result.accumulated_rows}")
+    print(f"Forecast rows (7/30/90 days): {len(forecast)}")
+    print(f"Evaluation status: {result.evaluation_status}")
     print(f"Snapshot file: {args.snapshot_output.resolve()}")
     print(f"Portfolio case file: {args.case_output.resolve()}")
 

@@ -37,8 +37,10 @@ def forecast_demand(
 
     data = history.copy()
     data["date"] = pd.to_datetime(data["date"])
-    if "demand_pattern" not in data.columns:
-        data["demand_pattern"] = data.groupby("sku")["quantity"].transform(_infer_demand_pattern)
+    # A precomputed pattern often summarizes the complete dataset. Recompute it
+    # from the rows visible at this forecast origin to avoid temporal leakage.
+    patterns = data.groupby("sku")["quantity"].apply(_infer_demand_pattern)
+    data["demand_pattern"] = data["sku"].map(patterns)
 
     if model_name == GLOBAL_RANDOM_FOREST_MODEL:
         return _forecast_global_random_forest(data, horizon, model_label=GLOBAL_RANDOM_FOREST_MODEL)
@@ -491,11 +493,15 @@ def _monthly_panel(data: pd.DataFrame) -> pd.DataFrame:
         monthly = group.set_index("date").reindex(full_index)
         monthly["sku"] = sku
         monthly["quantity"] = monthly["quantity"].fillna(0)
-        monthly["title"] = monthly["title"].ffill().bfill().fillna(str(sku))
-        monthly["category"] = monthly["category"].ffill().bfill().fillna("unknown")
-        monthly["price"] = monthly["price"].ffill().bfill().fillna(0)
-        monthly["demand_pattern"] = monthly["demand_pattern"].ffill().bfill()
-        monthly["demand_pattern"] = monthly["demand_pattern"].fillna(_infer_demand_pattern(monthly["quantity"]))
+        # Never backfill from later periods: forward-fill only information
+        # available as of each timestamp.
+        monthly["title"] = monthly["title"].ffill().fillna(str(sku))
+        monthly["category"] = monthly["category"].ffill().fillna("unknown")
+        monthly["price"] = monthly["price"].ffill().fillna(0)
+        monthly["demand_pattern"] = [
+            _infer_demand_pattern(monthly["quantity"].iloc[:idx + 1])
+            for idx in range(len(monthly))
+        ]
         rows.append(monthly.reset_index(names="date"))
     return pd.concat(rows, ignore_index=True)
 
@@ -528,7 +534,7 @@ def _global_rf_feature_row(
         "sku": last["sku"],
         "title": last["title"],
         "category": last["category"],
-        "demand_pattern": last.get("demand_pattern", _infer_demand_pattern(past["quantity"])),
+        "demand_pattern": _infer_demand_pattern(past["quantity"]),
         "price": float(last["price"]),
         "month": next_date.month,
         "quarter": next_date.quarter,

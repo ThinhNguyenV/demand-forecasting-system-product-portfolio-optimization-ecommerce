@@ -29,6 +29,7 @@ class OlistBuildResult:
     products: pd.DataFrame
     demand_history: pd.DataFrame
     enriched_items: pd.DataFrame
+    backtest_demand_history: pd.DataFrame | None = None
 
 
 def missing_olist_files(raw_dir: Path = OLIST_RAW_DIR) -> list[str]:
@@ -51,7 +52,14 @@ def build_olist_inputs(
     enriched = _build_enriched_items(tables)
     products = _build_product_table(enriched, max_products=max_products, min_months=min_months)
     demand_history = _build_monthly_demand(enriched, products)
-    return OlistBuildResult(products=products, demand_history=demand_history, enriched_items=enriched)
+    # Keep the complete SKU universe for temporal backtests. The production
+    # forecast still uses the current top-products catalog above.
+    all_products = _build_product_table(
+        enriched, max_products=max(enriched["product_id"].nunique(), 1), min_months=1
+    )
+    backtest_history = _build_monthly_demand(enriched, all_products)
+    return OlistBuildResult(products=products, demand_history=demand_history,
+                            enriched_items=enriched, backtest_demand_history=backtest_history)
 
 
 def _load_olist_tables(raw_dir: Path) -> dict[str, pd.DataFrame]:
@@ -200,14 +208,17 @@ def _build_monthly_demand(enriched: pd.DataFrame, products: pd.DataFrame) -> pd.
     )
 
     complete_rows = []
-    full_index = pd.date_range(monthly["date"].min(), monthly["date"].max(), freq="MS")
     for sku, group in monthly.groupby("sku"):
         group = group.set_index("date").sort_index()
+        # A SKU is available only from its first observed month. Do not create
+        # artificial pre-launch zero demand rows.
+        full_index = pd.date_range(group.index.min(), group.index.max(), freq="MS")
         group = group.reindex(full_index)
         group["sku"] = sku
         group["quantity"] = group["quantity"].fillna(0).astype(int)
-        default_price = float(products.loc[products["sku"].eq(sku), "price"].iloc[0])
-        group["price"] = group["price"].ffill().bfill().fillna(default_price)
+        # Price at historical dates must not be filled from a later sale or a
+        # full-history product average; unknown early prices remain unknown.
+        group["price"] = group["price"].ffill().fillna(0)
         group["revenue"] = group["revenue"].fillna(0)
         group["title"] = title_lookup.get(sku, sku)
         group["category"] = category_lookup.get(sku, "unknown")

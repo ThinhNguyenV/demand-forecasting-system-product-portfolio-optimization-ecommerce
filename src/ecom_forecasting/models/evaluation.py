@@ -11,8 +11,9 @@ def backtest_demand(
     history: pd.DataFrame,
     test_months: int = 3,
     model_name: str = "exp_smoothing",
+    max_skus: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    details = rolling_origin_backtest(history, horizon=test_months, model_name=model_name)
+    details = rolling_origin_backtest(history, horizon=test_months, model_name=model_name, max_skus=max_skus)
     if details.empty:
         return details, pd.DataFrame()
     metrics = summarize_backtest(details)
@@ -25,6 +26,7 @@ def rolling_origin_backtest(
     model_name: str = "exp_smoothing",
     min_train_months: int = 6,
     step: int = 1,
+    max_skus: int | None = None,
 ) -> pd.DataFrame:
     """Evaluate every expanding-window forecast origin without exposing future rows."""
     required = {"date", "sku", "quantity", "category", "title"}
@@ -33,6 +35,8 @@ def rolling_origin_backtest(
         raise ValueError(f"Missing required demand columns: {sorted(missing)}")
     if horizon <= 0 or step <= 0:
         raise ValueError("horizon and step must be positive")
+    if max_skus is not None and max_skus <= 0:
+        raise ValueError("max_skus must be positive when provided")
     data = history.copy()
     data["date"] = pd.to_datetime(data["date"])
     data = data.sort_values(["date", "sku"])
@@ -43,6 +47,13 @@ def rolling_origin_backtest(
         test_dates = dates[origin : origin + horizon]
         train = data[data.date.isin(train_dates)].copy()
         actual = data[data.date.isin(test_dates)].copy()
+        # Choose the cohort at each origin using only demand observed by then.
+        if max_skus is not None:
+            sku_ranking = (train.groupby("sku", as_index=False)["quantity"].sum()
+                           .sort_values(["quantity", "sku"], ascending=[False, True]))
+            selected_skus = set(sku_ranking.head(max_skus)["sku"])
+            train = train[train.sku.isin(selected_skus)].copy()
+            actual = actual[actual.sku.isin(selected_skus)].copy()
         if model_name in {GLOBAL_RANDOM_FOREST_MODEL, PATTERN_ROUTED_MODEL}:
             forecasts = forecast_demand(train, horizon=horizon, model_name=model_name)
             forecasts["date"] = pd.to_datetime(forecasts["date"])

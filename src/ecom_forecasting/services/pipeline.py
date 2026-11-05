@@ -70,10 +70,14 @@ def run_pipeline(
     model_metrics.to_csv(paths.model_comparison_metrics, index=False, encoding="utf-8-sig")
     best_category_model = best_model_from_metrics(model_metrics)
 
+    backtest_history = olist.backtest_demand_history
+    if backtest_history is None:
+        backtest_history = olist.demand_history
     sku_backtest_details, sku_backtest_metrics = backtest_demand(
-        olist.demand_history,
+        backtest_history,
         test_months=test_months,
         model_name="pattern_routed",
+        max_skus=max_products,
     )
     sku_backtest_details.to_csv(paths.forecast_backtest_details, index=False, encoding="utf-8-sig")
     sku_backtest_metrics.to_csv(paths.forecast_backtest_metrics, index=False, encoding="utf-8-sig")

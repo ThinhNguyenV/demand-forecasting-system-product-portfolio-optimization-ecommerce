@@ -153,9 +153,9 @@ from ecom_forecasting.crawlers import (
     FieldSelector,
     PublicSiteConfig,
     crawl_public_site,
-    export_market_portfolio_case,
 )
 from ecom_forecasting.models import explain_global_random_forest, grouped_shap_importance
+from ecom_forecasting.market_forecasting import run_market_forecasting
 from ecom_forecasting.services import run_pipeline
 
 
@@ -166,7 +166,7 @@ st.markdown(
     <div class="page-header">
         <div class="eyebrow">Decision intelligence dashboard</div>
         <h1>Demand Forecasting & Product Portfolio Optimization</h1>
-        <p>Forecasting core: Olist category/SKU history. VN application case: Tiki snapshot.</p>
+        <p>Olist validates forecasting models. Market Case accumulates independent Vietnam market snapshots.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -191,15 +191,20 @@ if run_button:
 
 
 def read_csv(path: Path) -> pd.DataFrame:
-    return pd.read_csv(path) if path.exists() else pd.DataFrame()
+    if not path.exists() or path.stat().st_size == 0:
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
 
 
 def refresh_market_case_from_snapshot(snapshot: pd.DataFrame, source_name: str | None = None) -> pd.DataFrame:
-    updated = export_market_portfolio_case(snapshot, paths.public_market_case, top_n=top_n)
+    _, updated, _, _ = run_market_forecasting(snapshot, top_n=top_n)
     global public_market_case, market_case
     public_market_case = updated
     market_case = updated
-    if source_name and not updated.empty:
+    if source_name and not updated.empty and "source" in updated.columns:
         market_case["source"] = source_name
         public_market_case["source"] = source_name
     return updated
@@ -225,7 +230,9 @@ category_metrics = read_csv(paths.category_forecast_backtest_metrics)
 model_metrics = read_csv(paths.model_comparison_metrics)
 model_details = read_csv(paths.model_comparison_details)
 tiki_case = read_csv(paths.tiki_portfolio_case)
-public_market_case = read_csv(paths.public_market_case)
+public_market_case = read_csv(paths.market_portfolio)
+if public_market_case.empty:
+    public_market_case = read_csv(paths.public_market_case)
 market_case = public_market_case if not public_market_case.empty else tiki_case
 
 if products.empty or history.empty or forecast.empty or portfolio.empty:
@@ -538,7 +545,32 @@ with tab_explain:
 
 
 with tab_tiki:
-    st.subheader("Public Market Scraper & Portfolio Ranking")
+    st.subheader("Market Case: Vietnam market snapshots & forecasts")
+    market_forecast = read_csv(paths.market_forecast)
+    market_metrics = read_csv(paths.market_forecast_evaluation)
+    market_features = read_csv(paths.market_features)
+    if not market_metrics.empty:
+        status = market_metrics.iloc[0].get("status", "unknown")
+        if status == "insufficient_snapshots":
+            st.info("Chưa đủ nhiều snapshot để đánh giá sai số theo thời gian. Forecast hiện là market-demand proxy; hãy crawl lại định kỳ để tích lũy lịch sử.")
+        else:
+            metric_cols = st.columns(4)
+            metric_cols[0].metric("Walk-forward observations", f"{int(market_metrics.iloc[0].get('observations', 0)):,}")
+            metric_cols[1].metric("Market proxy MAE", f"{market_metrics.iloc[0].get('mae', float('nan')):,.2f}")
+            metric_cols[2].metric("Market proxy WAPE", f"{market_metrics.iloc[0].get('wape', float('nan')):.1%}")
+            metric_cols[3].metric("Forecast bias", f"{market_metrics.iloc[0].get('bias', float('nan')):,.2f}")
+    if not market_forecast.empty:
+        market_forecast["captured_at"] = pd.to_datetime(market_forecast["captured_at"], errors="coerce")
+        st.caption("Các forecast là demand proxy suy ra từ biến động sold/review counters; khi thiếu counters, dùng relative market index. Chúng không được trộn vào Olist training hoặc backtest.")
+        st.dataframe(market_forecast.sort_values("forecast_30d_p50", ascending=False), width="stretch", hide_index=True)
+        if not market_metrics.empty and market_metrics.iloc[0].get("status") == "evaluated":
+            with st.expander("Market forecast evaluation details"):
+                st.dataframe(read_csv(paths.market_forecast_evaluation_details), width="stretch", hide_index=True)
+    if not market_features.empty:
+        st.caption(f"Accumulated snapshot observations: {len(market_features):,}. Raw partitions: {paths.market_snapshots_dir}")
+
+    st.divider()
+    st.subheader("Crawl a new snapshot")
 
     with st.expander("🌐 Tự nhập Link Web / Cấu hình Crawler trực tiếp trên giao diện", expanded=market_case.empty):
         crawler_mode = st.radio(

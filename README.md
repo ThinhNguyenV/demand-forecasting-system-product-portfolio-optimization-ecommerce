@@ -6,7 +6,7 @@
 [![Framework](https://img.shields.io/badge/Framework-Streamlit%201.36+-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Machine Learning](https://img.shields.io/badge/ML-Scikit--Learn%20%7C%20Statsmodels%20%7C%20SHAP-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 [![Playwright](https://img.shields.io/badge/Web%20Scraping-Playwright%20%2B%20BS4-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
-[![Tests](https://img.shields.io/badge/Pytest-12%20Passed%20(100%25)-brightgreen?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-Pytest-blue?logo=pytest&logoColor=white)](tests/)
 [![Automated Report](https://img.shields.io/badge/System%20Report-Word%20OMML%20%7C%20LaTeX-00599C?logo=microsoft-word&logoColor=white)](docs/)
 [![Architecture](https://img.shields.io/badge/Architecture-Clean%20Pipeline-blueviolet)](src/)
 
@@ -36,9 +36,9 @@
    - [7.1. Chuẩn bị môi trường](#71-chuẩn-bị-môi-trường)
    - [7.2. Tải dữ liệu Olist](#72-tải-dữ-liệu-olist)
    - [7.3. Thực thi Pipeline End-to-End](#73-thực-thi-pipeline-end-to-end)
-   - [7.4. Khởi chạy Dashboard Streamlit](#74-khởi-chạy-dashboard-streamlit)
+   - [7.4. Khởi chạy Olist và Market Case dashboards](#74-khởi-chạy-olist-và-market-case-dashboards)
    - [7.5. Chạy bộ kiểm thử (Unit Tests)](#75-chạy-bộ-kiểm-thử-unit-tests)
-8. [Bộ thu thập dữ liệu thị trường (Market Crawler)](#-bộ-thu-thập-dữ-liệu-thị-trường-market-crawler)
+8. [Market Forecasting độc lập](#-market-forecasting-độc-lập)
    - [8.1. Thu thập Web HTML tĩnh (Static Engine)](#81-thu-thập-web-html-tĩnh-static-engine)
    - [8.2. Thu thập Web JavaScript / SPA (Playwright Engine)](#82-thu-thập-web-javascript--spa-playwright-engine)
    - [8.3. Nguyên tắc an toàn & Tuân thủ Robots.txt](#83-nguyên-tắc-an-toàn--tuân-thủ-robotstxt)
@@ -63,8 +63,9 @@ Hệ thống được phát triển như một kiến trúc Machine Learning & H
 - **Điều hòa dự báo phân cấp (Top-Down Proportional Reconciliation):** Khớp nối dự báo tổng thể cấp danh mục xuống từng SKU thành phần nhằm bảo toàn tính nhất quán ngân sách.
 - **Tối ưu danh mục tích hợp Tồn kho an toàn (Risk-Aware Portfolio Optimization):** Tính toán trực tiếp tồn kho đệm (Safety Stock) từ sai số thực tế ngoài mẫu (Backtest Error $\sigma_e$) thay vì độ lệch chuẩn nhu cầu tĩnh, xây dựng ma trận ưu tiên đa mục tiêu kết hợp biên lợi nhuận, doanh thu và rủi ro.
 - **Khả năng giải thích với SHAP TreeExplainer (XAI):** Minh bạch hóa các yếu tố tác động (lags, rolling momentum, zero-demand rate) ở cấp độ toàn cục và trên từng quyết định của từng SKU.
-- **Bộ thu thập dữ liệu thị trường (Dual-Engine Web Scraper):** Thu thập dữ liệu đối sánh tại thị trường thực tế từ cả website HTML tĩnh và Single Page Application (SPA render qua JavaScript) với Playwright Chromium, hoàn toàn tự động kiểm tra `robots.txt`.
-- **Giao diện tương tác Streamlit 7 Phân hệ & Bộ công cụ tự động hóa:** Hỗ trợ ra quyết định thời gian thực, tích hợp công cụ tự động trích xuất Báo cáo kỹ thuật Microsoft Word (.docx chuẩn Office Math OMML không vỡ font) và Báo cáo nghiên cứu LaTeX (.tex).
+- **Market Forecasting độc lập:** Tích lũy snapshot thị trường Việt Nam có timestamp, tạo demand proxy, dự báo P10/P50/P90 cho 7/30/90 ngày, walk-forward evaluation và xếp hạng portfolio. Dữ liệu Market Case không tham gia Olist training hoặc backtest.
+- **Crawler đa engine:** Thu thập website HTML tĩnh hoặc SPA qua Playwright Chromium, kiểm tra `robots.txt` và lưu từng lần crawl vào market snapshot store.
+- **Dashboard Streamlit:** Có Olist model-validation dashboard và trang Market Case độc lập; kèm công cụ xuất báo cáo Word/LaTeX.
 
 ---
 
@@ -87,15 +88,17 @@ flowchart TD
         B3 --> C5["SHAP TreeExplainer (Feature Driver Analysis)"]
     end
 
-    subgraph TrackB["Track 2: Market Snapshot (Minh họa Thị trường Đối chuẩn)"]
+    subgraph TrackB["Track 2: Vietnam Market Forecasting (Kho dữ liệu độc lập)"]
         D1["Website công khai (HTML tĩnh / JS SPA)"] --> D2["Generic Web Crawler (Requests + BS4 / Playwright Chromium)"]
         D2 --> D3["Kiểm tra Robots.txt & Rate-limiting"]
-        D3 --> D4["Chuẩn hóa Schema & Market Demand Proxy"]
-        D4 --> D5["Phân tích Portfolio Thị trường (Market Case)"]
+        D3 --> D4["Chuẩn hóa, deduplicate & timestamp snapshot"]
+        D4 --> D5["Snapshot ledger -> Feature Engineering -> Demand Proxy"]
+        D5 --> D6["Forecast 7/30/90d + Confidence + Walk-forward Evaluation"]
+        D6 --> D7["Market Portfolio Ranking"]
     end
 
     subgraph Delivery["Tầng Trực quan hóa & Báo cáo"]
-        C4 & C5 & D5 --> E1["Streamlit Web App (7 Tabs tương tác)"]
+        C4 & C5 & D7 --> E1["Streamlit Olist App + Independent Market Case Page"]
         C4 & C1 --> E2["Bộ sinh sơ đồ 300 DPI (generate_thesis_diagrams.py)"]
         E2 --> E3["Báo cáo kỹ thuật Word (.docx OMML Math)"]
         E2 --> E4["Báo cáo tổng hợp định dạng LaTeX (.tex)"]
@@ -108,7 +111,7 @@ flowchart TD
 ```
 
 > [!NOTE]
-> **Nguyên tắc phân định dữ liệu:** Dữ liệu Olist được dùng làm nguồn kiểm định dự báo chính nhờ có chuỗi thời gian đơn hàng thực tế kéo dài 2 năm. Snapshot thị trường (Tiki, Chợ Tốt, Books) đóng vai trò minh họa khả năng thích ứng danh mục trong bối cảnh thị trường thực tế tại Việt Nam, không dùng để backtest do thiếu chiều lịch sử.
+> **Nguyên tắc phân định dữ liệu:** Olist là lõi kiểm định mô hình từ lịch sử đơn hàng. Market Case có snapshot ledger, feature engineering, forecast và evaluation riêng; tuyệt đối không nối snapshot vào Olist training/backtest. Khi counter bán hàng không có, forecast thể hiện market demand proxy, không phải đơn hàng thực tế.
 
 ---
 
@@ -292,7 +295,8 @@ Backtest trên tập holdout 3 tháng trên toàn bộ 50 danh mục sản phẩ
 
 ```text
 demand_forecasting/
-├── app.py                             # Ứng dụng Streamlit Dashboard đa phân hệ (7 Tabs)
+├── app.py                             # Olist forecasting & optimization dashboard
+├── pages/Market_Case.py               # Market Forecasting dashboard độc lập với Olist
 ├── pyproject.toml                     # Cấu hình đóng gói Python Package chuẩn PEP 517/621
 ├── requirements.txt                   # Danh mục thư viện phụ thuộc (pinned versions)
 ├── README.md                          # Tài liệu hướng dẫn kỹ thuật chính
@@ -310,7 +314,8 @@ demand_forecasting/
 │   ├── system_design.md               # Thiết kế kiến trúc chi tiết, pipeline flow & I/O schema
 │   ├── model_evaluation.md            # Phương pháp luận benchmark, công thức toán & chỉ số lỗi
 │   ├── data_strategy.md               # Chiến lược dữ liệu & cơ sở lựa chọn Olist vs. Market Proxy
-│   └── dashboard_data_dictionary.md   # Từ điển dữ liệu toàn bộ các cột trong hệ thống
+│   ├── dashboard_data_dictionary.md   # Từ điển dữ liệu toàn bộ các cột trong hệ thống
+│   └── market_forecasting.md          # Snapshot store, proxy forecast & evaluation
 │
 ├── scripts/                           # Tập lệnh tự động hóa vận hành pipeline
 │   ├── download_olist.py              # Tự động tải / cấu trúc dữ liệu Olist raw
@@ -330,6 +335,10 @@ demand_forecasting/
 │   │   ├── public_site.py             # Bộ crawler đa năng (Static BS4 & Playwright Headless)
 │   │   ├── scraping.py                # Tiện ích bóc tách text, chuẩn hóa số liệu & giá
 │   │   └── tiki_case.py               # Xử lý adapter dữ liệu thị trường Tiki
+│   ├── market_forecasting/            # Hệ thống snapshot forecast riêng, không trộn Olist
+│   │   ├── snapshots.py                # Timestamped partitions và market-only ledger
+│   │   ├── forecasting.py              # Proxy features, P10/P50/P90, evaluation, ranking
+│   │   └── pipeline.py                 # Điều phối artifacts riêng cho Market Case
 │   ├── data/                          # Phân hệ xử lý dữ liệu (ETL & Time Series)
 │   │   ├── __init__.py
 │   │   ├── olist.py                   # Ingestion, join bảng, lọc trạng thái, enrich giao dịch
@@ -353,7 +362,8 @@ demand_forecasting/
     ├── test_package_structure.py      # Kiểm thử kiến trúc gói & tương thích import
     ├── test_forecasting.py            # Kiểm thử toán học 8 mô hình & thuật toán reconciliation
     ├── test_optimization.py           # Kiểm thử tính toán safety stock, điểm portfolio & cap
-    └── test_public_site.py            # Kiểm thử parser selector, robots.txt & schema crawler
+    ├── test_public_site.py            # Kiểm thử parser selector, robots.txt & schema crawler
+    └── test_market_forecasting.py     # Kiểm thử snapshot history, forecast và evaluation
 ```
 
 ---
@@ -426,7 +436,7 @@ python scripts\run_pipeline.py --horizon 6 --top-n 30 --max-products 800 --min-m
 
 ---
 
-### 7.4. Khởi chạy Dashboard Streamlit
+### 7.4. Khởi chạy Olist và Market Case dashboards
 
 Sau khi chạy xong pipeline, khởi động web dashboard để trực quan hóa kết quả:
 
@@ -436,36 +446,42 @@ streamlit run app.py --server.port 8501
 
 Mở trình duyệt tại địa chỉ: `http://localhost:8501`
 
-**Giao diện bao gồm 7 Phân hệ nghiệp vụ chuyên sâu:**
+**Olist dashboard gồm các phân hệ nghiệp vụ:**
 1. **Olist Overview:** Doanh thu, lợi nhuận gộp theo tháng, tỷ trọng danh mục và phân bổ Demand Pattern.
 2. **Forecast:** So sánh chuỗi lịch sử và dự báo tương lai ở cả hai cấp độ: Category và từng SKU cụ thể.
 3. **Model Evaluation:** Bảng xếp hạng 8 mô hình dự báo với biểu đồ so chuẩn trực quan (MAE, RMSE, WAPE, Bias).
 4. **Portfolio:** Ma trận phân loại ABC-XYZ, đề xuất số lượng nhập hàng đã cộng Safety Stock đệm.
 5. **Model Explainability:** SHAP Waterfall biểu diễn lực đẩy/kéo của từng đặc trưng lên quyết định dự báo của SKU.
-6. **Market Case:** Giao diện trực quan để người dùng nhập URL hoặc file JSON, thực hiện crawl dữ liệu thị trường đối sánh và cập nhật ngay vào bảng xếp hạng.
-7. **Data:** Bộ trình diễn và tải xuống toàn bộ dữ liệu bảng sạch và kết quả xuất ra.
+6. **Market Case:** Bảng snapshot và forecast thị trường được cập nhật bởi Market Forecasting pipeline.
+7. **Data:** Bộ trình diễn dữ liệu Olist và kết quả xuất ra.
+
+Market Case có trang riêng, không cần Olist outputs:
+
+```powershell
+streamlit run pages\Market_Case.py --server.port 8502
+```
+
+Trang này nhận snapshot CSV hoặc crawl website, lưu snapshot history riêng và hiển thị forecast 7/30/90 ngày, confidence, evaluation và portfolio ranking.
 
 ---
 
 ### 7.5. Chạy bộ kiểm thử (Unit Tests)
 
-Dự án tích hợp bộ kiểm thử tự động toàn diện kiểm tra tính toán toán học, tính hợp lệ của schema và cấu trúc package:
+Test cover package structure, forecasting, optimization, crawler parsing và market snapshot accumulation/evaluation. Chạy toàn bộ suite bằng:
 
 ```powershell
 pytest -v
 ```
 
-Kết quả kiểm thử đạt **12/12 test case Passed (100%)**:
-- `tests/test_package_structure.py`: Kiểm thử cấu trúc mô-đun và import.
-- `tests/test_forecasting.py`: Kiểm thử 8 mô hình thống kê, ML và thuật toán điều hòa tỷ lệ.
-- `tests/test_optimization.py`: Kiểm thử công thức Safety Stock, giới hạn đa dạng hóa danh mục.
-- `tests/test_public_site.py`: Kiểm thử parser trích xuất CSS selector, xử lý giá tiền tệ và tuân thủ `robots.txt`.
-
 ---
 
-## 🌐 Bộ thu thập dữ liệu thị trường (Market Crawler)
+## 🌐 Market Forecasting độc lập & Market Crawler
 
-Hệ thống tích hợp module crawler độc lập, có thể thu thập thông tin sản phẩm (tên, giá, đánh giá, lượt bán, thương hiệu) từ bất kỳ website công khai nào.
+Crawler thu thập thông tin sản phẩm (tên, giá, đánh giá, lượt bán, thương hiệu) từ website công khai. Mỗi lần crawl được chuẩn hóa, deduplicate và lưu thành snapshot có timestamp trong market-only store. Market snapshot không được đưa vào Olist training hoặc backtest.
+
+Market pipeline tạo demand proxy từ chênh lệch sold/review counters, hoặc relative market index khi website không cung cấp counters; dự báo P10/P50/P90 cho 7/30/90 ngày; đánh giá walk-forward khi đã có các snapshot sau đó; và xếp hạng market portfolio. Forecast là proxy, không phải số đơn hàng thực.
+
+Artifacts được lưu riêng tại `data/raw/market_snapshots/`, `data/processed/market_snapshot_ledger.csv` và các file `data/outputs/market_*`. Cần crawl cùng nguồn định kỳ để tích lũy lịch sử và đánh giá forecast.
 
 ### 8.1. Thu thập Web HTML tĩnh (Static Engine)
 
@@ -565,6 +581,7 @@ python scripts\generate_thesis_diagrams.py
 Để tìm hiểu sâu hơn về từng khía cạnh kỹ thuật của hệ thống, vui lòng tham khảo các tài liệu kỹ thuật chi tiết trong thư mục [`docs/`](docs/):
 
 - 📘 [**Thiết kế kiến trúc hệ thống (`docs/system_design.md`)**](docs/system_design.md): Sơ đồ chi tiết các module, giao thức I/O, ràng buộc kỹ thuật và luồng dữ liệu.
+- 📈 [**Market Forecasting (`docs/market_forecasting.md`)**](docs/market_forecasting.md): Snapshot history, demand proxy, forecast 7/30/90 ngày và evaluation độc lập với Olist.
 - 📐 [**Phương pháp đánh giá mô hình (`docs/model_evaluation.md`)**](docs/model_evaluation.md): Định nghĩa toán học của 8 mô hình dự báo, công thức tính toán chỉ số lỗi và phân tích chi tiết.
 - 🎯 [**Chiến lược dữ liệu (`docs/data_strategy.md`)**](docs/data_strategy.md): Cơ sở lựa chọn dataset Olist làm nền tảng và vị trí của market snapshot trong bài toán thực tế.
 - 📖 [**Từ điển dữ liệu Dashboard (`docs/dashboard_data_dictionary.md`)**](docs/dashboard_data_dictionary.md): Bảng tra cứu ý nghĩa, định dạng và nguồn gốc của tất cả các trường dữ liệu.

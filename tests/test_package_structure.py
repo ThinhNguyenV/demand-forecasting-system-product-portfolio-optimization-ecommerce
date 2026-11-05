@@ -55,6 +55,8 @@ def test_root_package_exports():
     assert hasattr(pkg, "optimization")
     assert hasattr(pkg, "crawlers")
     assert hasattr(pkg, "services")
+    import ecom_forecasting.market_forecasting as market_forecasting
+    assert callable(market_forecasting.run_market_forecasting)
     assert hasattr(pkg, "PipelinePaths")
     assert hasattr(pkg, "run_pipeline")
 
@@ -63,7 +65,8 @@ def test_no_redundant_root_files():
     """Ensure no leftover shim or redundant files remain in src/ecom_forecasting/."""
     pkg_dir = ROOT / "src" / "ecom_forecasting"
     expected_root_files = {"__init__.py", "config.py"}
-    expected_root_dirs = {"data", "models", "optimization", "crawlers", "services", "__pycache__"}
+    expected_root_dirs = {"data", "models", "optimization", "crawlers", "services",
+                          "market_forecasting", "__pycache__"}
 
     actual_files = {p.name for p in pkg_dir.iterdir() if p.is_file()}
     actual_dirs = {p.name for p in pkg_dir.iterdir() if p.is_dir()}
