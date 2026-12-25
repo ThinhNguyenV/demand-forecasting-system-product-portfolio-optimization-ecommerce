@@ -69,7 +69,7 @@ def rolling_origin_backtest(
             continue
         for sku, train_sku in train.groupby("sku"):
             monthly = train_sku.set_index("date")["quantity"].asfreq("MS").fillna(0)
-            if len(monthly) < min_train_months:
+            if monthly.empty:
                 continue
             test_sku = actual[actual.sku.eq(sku)].set_index("date")["quantity"].asfreq("MS")
             pred = np.maximum(forecast_series(monthly, horizon, model_name), 0)
