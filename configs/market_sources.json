@@ -1,0 +1,104 @@
+{
+  "sources": [
+    {
+      "source_id": "dummyjson",
+      "name": "DummyJSON Public Catalog",
+      "adapter": "dummyjson",
+      "enabled": true,
+      "description": "Public e-commerce REST JSON API with prices, discounts, ratings, brands, and review counts.",
+      "options": {
+        "base_url": "https://dummyjson.com/products",
+        "limit": 30,
+        "pages": 2,
+        "delay_seconds": 0.5,
+        "timeout_seconds": 20
+      }
+    },
+    {
+      "source_id": "fakestore",
+      "name": "FakeStore Public API",
+      "adapter": "fakestore",
+      "enabled": true,
+      "description": "Public e-commerce REST JSON API with product catalog, prices, ratings, and review counts.",
+      "options": {
+        "base_url": "https://fakestoreapi.com/products",
+        "timeout_seconds": 20
+      }
+    },
+    {
+      "source_id": "webscraper_laptops",
+      "name": "Web Scraper Test Site (Laptops)",
+      "adapter": "public_html",
+      "enabled": true,
+      "description": "Public HTML e-commerce demo site for laptop listings with price and review counts.",
+      "options": {
+        "page_url_template": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+        "product_selector": "div.thumbnail",
+        "pages": 1,
+        "delay_seconds": 1.0,
+        "engine": "static",
+        "fields": {
+          "title": "a.title",
+          "product_url": {
+            "css": "a.title",
+            "attribute": "href"
+          },
+          "price": "h4.price",
+          "review_count": ".ratings .pull-right"
+        },
+        "constants": {
+          "category": "Laptops"
+        }
+      }
+    },
+    {
+      "source_id": "books_to_scrape",
+      "name": "Books to Scrape",
+      "adapter": "public_html",
+      "enabled": true,
+      "description": "Public static HTML catalog for books with prices and star ratings.",
+      "options": {
+        "page_url_template": "https://books.toscrape.com/catalogue/page-{page}.html",
+        "product_selector": "article.product_pod",
+        "pages": 2,
+        "start_page": 1,
+        "delay_seconds": 1.0,
+        "engine": "static",
+        "fields": {
+          "title": {
+            "css": "h3 a",
+            "attribute": "title"
+          },
+          "price": ".price_color",
+          "rating": {
+            "css": "p.star-rating",
+            "attribute": "class",
+            "default": ""
+          },
+          "product_url": {
+            "css": "h3 a",
+            "attribute": "href"
+          }
+        },
+        "constants": {
+          "category": "Books",
+          "seller": "Books to Scrape"
+        }
+      }
+    },
+    {
+      "source_id": "tiki_vn",
+      "name": "Tiki Vietnam Public API",
+      "adapter": "tiki_api",
+      "enabled": false,
+      "description": "Vietnam marketplace public search API (enable when network allows Tiki API access).",
+      "options": {
+        "keywords": ["tai nghe", "ban phim", "chuot may tinh"],
+        "pages_per_keyword": 1,
+        "limit": 40,
+        "delay_seconds": 1.5,
+        "timeout_seconds": 30
+      }
+    }
+  ]
+}

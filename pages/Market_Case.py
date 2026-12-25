@@ -12,8 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ecom_forecasting.config import PipelinePaths
-from ecom_forecasting.crawlers import FieldSelector, PublicSiteConfig, crawl_public_site
-from ecom_forecasting.market_forecasting import rebuild_market_forecasts, run_market_forecasting
+from ecom_forecasting.crawlers import FieldSelector, PublicSiteConfig, crawl_public_site, load_source_manifest
+from ecom_forecasting.market_forecasting import (
+    rebuild_market_forecasts,
+    run_market_forecasting,
+    run_multi_source_crawl_and_analyze,
+)
 
 
 st.set_page_config(page_title="Vietnam Market Case", page_icon="📈", layout="wide")
@@ -77,9 +81,57 @@ def read_csv(path: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
 
-with st.expander("Add market snapshot", expanded=False):
-    input_mode = st.radio("Snapshot source", ["Crawl public website", "Upload CSV snapshot"], horizontal=True)
-    if input_mode == "Upload CSV snapshot":
+with st.expander("Add market snapshot (Multi-source Auto-Analyze / Single Site / CSV)", expanded=False):
+    input_mode = st.radio(
+        "Snapshot source",
+        ["Multi-source public crawler (Auto-Analyze)", "Crawl custom public website", "Upload CSV snapshot"],
+        horizontal=True,
+    )
+    if input_mode == "Multi-source public crawler (Auto-Analyze)":
+        try:
+            configured_sources = load_source_manifest(paths.market_sources_config)
+        except Exception as exc:
+            configured_sources = []
+            st.warning(f"Không đọc được cấu hình nguồn ({paths.market_sources_config.name}): {exc}")
+
+        if configured_sources:
+            default_ids = [s.source_id for s in configured_sources if s.enabled]
+            source_map = {s.source_id: s for s in configured_sources}
+            selected_ids = st.multiselect(
+                "Chọn các nguồn dữ liệu public cần crawl & tự động phân tích",
+                options=[s.source_id for s in configured_sources],
+                default=default_ids,
+                format_func=lambda sid: f"{source_map[sid].name} [{source_map[sid].adapter}]",
+            )
+            st.caption(
+                "Mỗi nguồn được crawl độc lập (lỗi 1 nguồn không làm dừng nguồn khác), sau đó tự động "
+                "làm sạch, phát hiện bất thường giá/nhu cầu, dự báo 7/30/90 ngày và xuất báo cáo."
+            )
+            if st.button("Crawl selected sources & auto-analyze", type="primary", disabled=not selected_ids):
+                with st.spinner("Đang crawl dữ liệu public và chạy phân tích tự động..."):
+                    try:
+                        run_result = run_multi_source_crawl_and_analyze(
+                            sources=[source_map[sid] for sid in selected_ids],
+                            paths=paths,
+                        )
+                        if run_result.succeeded_sources > 0:
+                            st.success(
+                                f"Hoàn tất! {run_result.succeeded_sources}/{len(selected_ids)} nguồn thành công "
+                                f"({run_result.total_rows_crawled:,} sản phẩm). "
+                                f"Đã tự động cập nhật {run_result.forecast_rows:,} SKU forecast & báo cáo."
+                            )
+                        else:
+                            st.error("Tất cả các nguồn đã chọn đều crawl thất bại. Xem chi tiết bên dưới.")
+                        for rec in run_result.records:
+                            if rec.status == "success":
+                                st.caption(f"✅ {rec.source_name}: {rec.rows_crawled:,} rows ({rec.duration_seconds:.2f}s)")
+                            else:
+                                st.warning(f"⚠️ {rec.source_name} ({rec.status}): {rec.error}")
+                        if run_result.succeeded_sources > 0:
+                            st.rerun()
+                    except Exception as exc:
+                        st.error(f"Multi-source crawl failed: {exc}")
+    elif input_mode == "Upload CSV snapshot":
         upload = st.file_uploader("CSV with product fields (title, price, source, sold, review_count)", type="csv")
         if upload is not None and st.button("Store snapshot and update forecasts", type="primary"):
             try:
@@ -192,9 +244,14 @@ details = read_csv(paths.market_forecast_evaluation_details)
 features = read_csv(paths.market_features)
 quality_path = getattr(paths, "market_data_quality", ROOT / "data" / "outputs" / "market_data_quality.csv")
 quality = read_csv(quality_path)
+source_summary = read_csv(paths.market_source_summary)
+category_summary = read_csv(paths.market_category_summary)
+anomalies = read_csv(paths.market_anomalies)
+crawl_runs = read_csv(paths.market_crawl_runs)
+auto_report_text = paths.market_auto_report.read_text(encoding="utf-8") if paths.market_auto_report.exists() else ""
 
-overview_tab, intelligence_tab, forecast_tab, evaluation_tab, portfolio_tab = st.tabs([
-    "Market Overview", "Product Intelligence", "Demand Forecast", "Model Evaluation", "Portfolio Decision"
+overview_tab, insights_tab, intelligence_tab, forecast_tab, evaluation_tab, portfolio_tab = st.tabs([
+    "Market Overview", "Auto Insights & Anomalies", "Product Intelligence", "Demand Forecast", "Model Evaluation", "Portfolio Decision"
 ])
 
 with overview_tab:
@@ -241,6 +298,54 @@ with overview_tab:
             )
     if not quality.empty:
         st.dataframe(quality, use_container_width=True, hide_index=True)
+
+with insights_tab:
+    st.subheader("Auto Insights, Cross-Source Comparison & Anomalies")
+    if not source_summary.empty:
+        c1, c2 = st.columns(2)
+        with c1:
+            st.plotly_chart(
+                px.bar(source_summary, x="source", y="sku_count", color="source", title="Tracked SKUs by public source"),
+                use_container_width=True,
+            )
+        with c2:
+            if source_summary["median_price"].notna().any():
+                st.plotly_chart(
+                    px.bar(source_summary, x="source", y="median_price", color="source", title="Median price by public source"),
+                    use_container_width=True,
+                )
+        st.markdown("**Cross-Source Summary**")
+        st.dataframe(source_summary, use_container_width=True, hide_index=True)
+    else:
+        st.info("Chưa có dữ liệu tổng hợp đa nguồn. Hãy chạy Multi-source crawler hoặc Rebuild từ snapshot đã lưu.")
+
+    st.markdown("**Detected Price & Demand Anomalies**")
+    if not anomalies.empty:
+        sev_options = sorted(anomalies["severity"].dropna().unique().tolist())
+        chosen_sev = st.multiselect("Filter by severity", options=sev_options, default=sev_options)
+        filtered_anomalies = anomalies[anomalies["severity"].isin(chosen_sev)] if chosen_sev else anomalies
+        st.dataframe(filtered_anomalies, use_container_width=True, hide_index=True)
+    else:
+        st.info("Không phát hiện bất thường giá hoặc tốc độ nhu cầu trong các snapshot hiện tại.")
+
+    if not category_summary.empty:
+        st.markdown("**Category Price Dispersion**")
+        st.dataframe(category_summary, use_container_width=True, hide_index=True)
+
+    if not crawl_runs.empty:
+        st.markdown("**Recent Automated Crawl Runs**")
+        st.dataframe(crawl_runs.tail(25).iloc[::-1], use_container_width=True, hide_index=True)
+
+    if auto_report_text:
+        st.markdown("**Auto-Generated Executive Report**")
+        st.download_button(
+            "Download Markdown report (market_auto_report.md)",
+            data=auto_report_text,
+            file_name="market_auto_report.md",
+            mime="text/markdown",
+        )
+        with st.expander("Preview auto-generated report", expanded=False):
+            st.markdown(auto_report_text)
 
 with intelligence_tab:
     st.subheader("Product Intelligence")

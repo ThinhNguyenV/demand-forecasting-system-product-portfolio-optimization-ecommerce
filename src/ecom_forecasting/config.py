@@ -40,6 +40,13 @@ class PipelinePaths:
     market_forecast_evaluation_details: Path = OUTPUT_DIR / "market_forecast_evaluation_details.csv"
     market_portfolio: Path = OUTPUT_DIR / "market_portfolio_ranking.csv"
     market_data_quality: Path = OUTPUT_DIR / "market_data_quality.csv"
+    market_source_summary: Path = OUTPUT_DIR / "market_source_summary.csv"
+    market_category_summary: Path = OUTPUT_DIR / "market_category_summary.csv"
+    market_anomalies: Path = OUTPUT_DIR / "market_anomalies.csv"
+    market_crawl_runs: Path = OUTPUT_DIR / "market_crawl_runs.csv"
+    market_auto_report: Path = OUTPUT_DIR / "market_auto_report.md"
+    market_run_summary: Path = OUTPUT_DIR / "market_run_summary.json"
+    market_sources_config: Path = ROOT_DIR / "configs" / "market_sources.json"
 
 
 def ensure_directories() -> None:
